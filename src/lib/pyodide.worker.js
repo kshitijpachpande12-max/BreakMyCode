@@ -4,15 +4,79 @@ const PYODIDE_VERSION = '0.29.5';
 const PYODIDE_BASE = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 
 const PY_SETUP = `
-import io, json, sys, traceback
+import builtins, io, json, os, random, sys, traceback
 
 _ORIG_STDIN = sys.stdin
 _ORIG_STDOUT = sys.stdout
 _ORIG_STDERR = sys.stderr
 
+_BMC_SANDBOX_DIRS = ("/tmp", "/home/pyodide")
+
+def _bmc_fs_paths():
+    paths = set()
+    for root in _BMC_SANDBOX_DIRS:
+        if not os.path.isdir(root):
+            continue
+        for dirpath, _dirnames, filenames in os.walk(root):
+            paths.add(dirpath)
+            for name in filenames:
+                paths.add(os.path.join(dirpath, name))
+    return paths
+
+_BASE_FS = _bmc_fs_paths()
+_BASE_ENV = dict(os.environ)
+_BASE_BUILTINS = dict(vars(builtins))
+_BASE_SYS = dict(vars(sys))
+_BASE_MODULES = dict(sys.modules)
+
+
+def _bmc_restore_module(module, baseline):
+    current = vars(module)
+    for name in list(current):
+        if name not in baseline:
+            del current[name]
+    current.update(baseline)
+
+
+def _bmc_reset_state():
+    """Keep separate executions from communicating through process state."""
+    # Executions share one interpreter. Drop modules imported by the previous
+    # run and undefine any attributes it added to builtins/sys, so a solution
+    # cannot smuggle a counter or cached answer into the next test case.
+    for name in list(sys.modules):
+        if name not in _BASE_MODULES:
+            del sys.modules[name]
+    for name, module in _BASE_MODULES.items():
+        sys.modules[name] = module
+    _bmc_restore_module(builtins, _BASE_BUILTINS)
+    _bmc_restore_module(sys, _BASE_SYS)
+
+    for root in _BMC_SANDBOX_DIRS:
+        if not os.path.isdir(root):
+            continue
+        for dirpath, dirnames, filenames in os.walk(root, topdown=False):
+            for name in filenames:
+                path = os.path.join(dirpath, name)
+                if path not in _BASE_FS:
+                    try:
+                        os.remove(path)
+                    except OSError:
+                        pass
+            for name in dirnames:
+                path = os.path.join(dirpath, name)
+                if path not in _BASE_FS:
+                    try:
+                        os.rmdir(path)
+                    except OSError:
+                        pass
+    os.environ.clear()
+    os.environ.update(_BASE_ENV)
+    random.seed(0)
+
 
 def _bmc_run_case(code, input_text):
     """Exec one solution in a fresh __main__ namespace with captured stdio."""
+    _bmc_reset_state()
     sys.stdin = io.StringIO(input_text)
     out = io.StringIO()
     err = io.StringIO()
@@ -40,6 +104,7 @@ def _bmc_run_case(code, input_text):
 
 def _bmc_generate(generator_code, seed, size):
     """Exec generator.py and call gen(seed, size), returning stdin text."""
+    _bmc_reset_state()
     namespace = {"__name__": "__bmc_generator__"}
     exec(compile(generator_code, "<generator>", "exec"), namespace)
     gen = namespace.get("gen")

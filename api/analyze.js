@@ -1,0 +1,300 @@
+import { LIMITS, parseAnalysis } from '../shared/schema.js';
+
+export const config = { maxDuration: 60 };
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.name = 'HttpError';
+    this.status = status;
+  }
+}
+
+function sendJson(res, status, payload) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(payload));
+}
+
+function requireString(body, name, { max, allowBlank = false }) {
+  const value = body[name];
+  if (typeof value !== 'string') {
+    throw new HttpError(400, `${name} must be a string.`);
+  }
+  if (!allowBlank && !value.trim()) {
+    throw new HttpError(400, `${name} is required.`);
+  }
+  if (value.length > max) {
+    throw new HttpError(400, `${name} is longer than ${max} characters.`);
+  }
+  return value;
+}
+
+function parseSamples(value) {
+  if (!Array.isArray(value) || value.length < 1 || value.length > LIMITS.maxSamples) {
+    throw new HttpError(400, `samples must be an array with 1 to ${LIMITS.maxSamples} entries.`);
+  }
+
+  return value.map((sample, index) => {
+    if (!sample || typeof sample !== 'object' || Array.isArray(sample)) {
+      throw new HttpError(400, `Sample ${index + 1} must be an object with input and output.`);
+    }
+    if (typeof sample.input !== 'string') {
+      throw new HttpError(400, `Sample ${index + 1} input must be a string.`);
+    }
+    if (typeof sample.output !== 'string' || !sample.output.trim()) {
+      throw new HttpError(400, `Sample ${index + 1} needs a non-empty expected output.`);
+    }
+    if (sample.input.length > LIMITS.sample || sample.output.length > LIMITS.sample) {
+      throw new HttpError(400, `Sample ${index + 1} is too large.`);
+    }
+    return { input: sample.input, output: sample.output };
+  });
+}
+
+function requireEnv() {
+  const key = process.env.LLM_API_KEY?.trim();
+  const model = process.env.LLM_MODEL?.trim();
+  const base = (process.env.LLM_BASE_URL?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+
+  if (!key) {
+    throw new HttpError(503, 'Server is missing LLM_API_KEY. Add it to the server environment.');
+  }
+  if (!model) {
+    throw new HttpError(503, 'Server is missing LLM_MODEL. Add it to the server environment.');
+  }
+  return { key, model, base };
+}
+
+function messageContent(data) {
+  const content = data?.choices?.[0]?.message?.content;
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (typeof part === 'string' ? part : part?.text || ''))
+      .join('');
+  }
+  return '';
+}
+
+function trimProviderDetail(text) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  return clean.length > 600 ? `${clean.slice(0, 600)}...` : clean;
+}
+
+async function callModel({ messages, maxTokens = 4000 }) {
+  const { key, model, base } = requireEnv();
+  const url = `${base}/chat/completions`;
+  const reasoningEffort = process.env.LLM_REASONING_EFFORT?.trim();
+  const isGemini = /generativelanguage\.googleapis\.com/i.test(base);
+  // Keep the whole request (including one fallback/retry) inside the
+  // serverless function's 60s budget.
+  const deadline = Date.now() + 55000;
+
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  async function post(useJsonMode) {
+    const remaining = deadline - Date.now();
+    if (remaining < 1500) {
+      throw new HttpError(504, 'The model took too long to respond. Try again.');
+    }
+    const body = {
+      model,
+      messages,
+      temperature: 0.2,
+      max_tokens: maxTokens,
+    };
+    if (reasoningEffort) {
+      body.reasoning_effort = reasoningEffort;
+    } else if (isGemini && /^gemini-3/i.test(model)) {
+      // Gemini 3 models always reason. "minimal" is rejected by some of them;
+      // "low" is the lowest supported level and keeps latency down.
+      body.reasoning_effort = 'low';
+    }
+    if (useJsonMode) body.response_format = { type: 'json_object' };
+
+    try {
+      return await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(Math.min(45000, remaining)),
+      });
+    } catch (error) {
+      if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+        throw new HttpError(504, 'The model took too long to respond. Try again.');
+      }
+      throw new HttpError(502, `Could not reach the model provider: ${error.message}`);
+    }
+  }
+
+  async function postWithTransientRetry(useJsonMode) {
+    const response = await post(useJsonMode);
+    // Provider overload is common and usually short-lived. One quick retry,
+    // but only when there is enough time left in the request budget.
+    const overloaded = response.status === 502 || response.status === 503 || response.status === 504;
+    if (overloaded && deadline - Date.now() > 8000) {
+      await sleep(1200);
+      return post(useJsonMode);
+    }
+    return response;
+  }
+
+  let response = await postWithTransientRetry(true);
+  let firstFailureDetail = '';
+
+  if (!response.ok && (response.status === 400 || response.status === 422)) {
+    // Some OpenAI-compatible providers reject response_format. Retry once
+    // without it and rely on prompt instructions + JSON extraction.
+    firstFailureDetail = trimProviderDetail(await response.text());
+    response = await postWithTransientRetry(false);
+  }
+
+  if (!response.ok) {
+    const detail = firstFailureDetail || trimProviderDetail(await response.text());
+    if (response.status === 401 || response.status === 403) {
+      throw new HttpError(502, 'The model provider rejected the API key.');
+    }
+    if (response.status === 429) {
+      throw new HttpError(429, 'The model provider is rate-limiting requests. Try again in a moment.');
+    }
+    throw new HttpError(502, `The model provider returned HTTP ${response.status}. ${detail}`);
+  }
+
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new HttpError(502, 'The model provider returned a non-JSON API response.');
+  }
+
+  const content = messageContent(data);
+  if (!content.trim()) {
+    throw new HttpError(502, 'The model returned an empty response.');
+  }
+
+  return { content, finishReason: data?.choices?.[0]?.finish_reason || null };
+}
+
+const ANALYZE_SYSTEM = `You generate reference code for BreakMyCode, a tool that finds counterexamples to students' competitive-programming solutions.
+
+Given a problem statement and sample tests, return ONE JSON object with exactly these keys:
+{"brute_force_python": "<complete Python 3 program>", "generator_python": "<Python module>"}
+
+brute_force_python:
+- A complete Python 3 program that reads stdin in the exact format described by the problem and prints exactly one correct answer.
+- It is used as a judge, so it must be correct, not clever or fast. Prefer the simplest exhaustive or direct approach.
+- Handle all valid cases in the problem constraints: duplicates, negative numbers, zero, all-equal values, one element, empty strings/arrays where allowed, uppercase/lowercase, etc.
+- Use only the Python standard library. Never read files, use the network, or print explanations/prompts.
+- Strictly no file I/O, no os/pathlib/subprocess, no sockets/network, no eval/exec/compile/__import__, no import builtins, and no Pyodide/JavaScript access. Stdin and stdout only.
+- Be deterministic: for the same stdin, the program must always print the same output. Do not detect the test harness, sample number, or call count, and do not keep state between runs through files, environment variables, builtins or module globals.
+- Formatting just has to match the sample outputs token-for-token (whitespace is ignored).
+
+generator_python:
+- Defines exactly: def gen(seed: int, size: int) -> str
+- Returns one complete valid stdin test case as a string (include a trailing newline).
+- Deterministic: the same seed and size must always produce the same input.
+- Use random.Random(seed * 1000003 + size) or simple deterministic logic if randomness is useful.
+- size is an integer from 1 to 10. Treat it as the main size: array length, string length, or magnitude/bit-length for integer inputs. Size 1 must be a minimal valid input; size 10 is still tiny.
+- Generate varied edge cases across seeds (duplicates, negatives, boundaries, mixed case, spaces, repeated characters, extreme allowed values).
+- Never print or write anything. The returned string must match the problem's exact input format.
+- Keep every generated input small enough that the brute force finishes in well under two seconds.
+- No file I/O, os/pathlib, subprocess, network access, eval/exec, or Pyodide/JavaScript access.
+
+The app supports array, string and integer problems with one correct output. If the statement is ambiguous, pick the most literal reading consistent with the samples.
+
+Return only the JSON object: no markdown fences, no comments, no text before or after.`;
+
+function buildAnalyzeMessages({ problem, samples, feedback }) {
+  const sampleText = samples
+    .map(
+      (sample, index) => `--- SAMPLE ${index + 1} INPUT (stdin) ---
+${sample.input}
+--- SAMPLE ${index + 1} EXPECTED OUTPUT ---
+${sample.output}`,
+    )
+    .join('\n\n');
+
+  const feedbackText = feedback
+    ? `\n\nA previous attempt failed sample verification. Fix it in this attempt.
+--- REGENERATION FEEDBACK ---
+${feedback}`
+    : '';
+
+  return [
+    { role: 'system', content: ANALYZE_SYSTEM },
+    {
+      role: 'user',
+      content: `--- PROBLEM STATEMENT ---
+${problem}
+
+--- SAMPLE TESTS ---
+${sampleText}${feedbackText}
+
+Return the JSON object now.`,
+    },
+  ];
+}
+
+async function handleAnalyze(body, res) {
+  const problem = requireString(body, 'problem', { max: LIMITS.problem });
+  const solution = requireString(body, 'solution', { max: LIMITS.solution });
+  const samples = parseSamples(body.samples);
+
+  let feedback = '';
+  if (body.feedback != null) {
+    feedback = requireString(body, 'feedback', { max: LIMITS.feedback, allowBlank: true });
+  }
+
+  const { content, finishReason } = await callModel({
+    messages: buildAnalyzeMessages({ problem, samples, feedback }),
+  });
+
+  const parsed = parseAnalysis(content);
+  if (!parsed.ok) {
+    const suffix = finishReason === 'length' ? ' The response was cut off for length.' : '';
+    throw new HttpError(502, `The model did not return valid analysis JSON. ${parsed.errors.join(' ')}${suffix}`);
+  }
+
+  return sendJson(res, 200, { analysis: parsed.value });
+}
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') {
+    return sendJson(res, 405, { error: 'Use POST for this endpoint.' });
+  }
+
+  try {
+    let body = req.body;
+    if (typeof body === 'string') {
+      try {
+        body = JSON.parse(body);
+      } catch {
+        throw new HttpError(400, 'Request body is not valid JSON.');
+      }
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new HttpError(400, 'Request body must be a JSON object.');
+    }
+
+    const mode = body.mode || 'analyze';
+    if (mode === 'analyze') {
+      await handleAnalyze(body, res);
+      return;
+    }
+
+    throw new HttpError(400, `Unknown mode: ${mode}`);
+  } catch (error) {
+    if (error instanceof HttpError) {
+      return sendJson(res, error.status, { error: error.message });
+    }
+    console.error('[api/analyze] unexpected error', error);
+    return sendJson(res, 500, { error: 'Unexpected server error.' });
+  }
+}
