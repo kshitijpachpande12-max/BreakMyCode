@@ -307,7 +307,7 @@ export default function ResultsPane({ state, hintState, onRevealHint }) {
         <div className="empty-note">
           <p>Nothing marked yet.</p>
           <p className="small pencil">
-            Add a problem and one sample, or grab a buggy answer, then check my code.
+            Add a problem and one sample, or grab a sample answer, then check my code.
           </p>
         </div>
       ) : null}

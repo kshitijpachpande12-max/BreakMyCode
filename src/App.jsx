@@ -36,24 +36,66 @@ const IDLE_HINTS = {
 
 const EXAMPLES = [
   {
-    label: 'Vowels · case bug',
+    label: 'Subarray sum · bug',
     problem:
-      'Read one line containing letters and spaces. Print the number of vowels (a, e, i, o, u) in it, ignoring case.',
-    solution: 's = input().strip()\nprint(sum(1 for ch in s if ch in "aeiou"))\n',
-    samples: [{ input: 'abc\n', output: '1\n' }],
+      'The first line contains two integers n and k (1 <= n <= 100000, -100000 <= k <= 100000). The second line contains n integers a_i (-1000 <= a_i <= 1000). Print how many contiguous subarrays have sum exactly k. Duplicates and negative values are allowed, and k may be zero.',
+    solution: `import sys
+data = list(map(int, sys.stdin.read().split()))
+n, k = data[0], data[1]
+a = data[2:2 + n]
+prefix = 0
+seen = {0: 1}
+answer = 0
+for value in a:
+    prefix += value
+    seen[prefix] = seen.get(prefix, 0) + 1
+    answer += seen.get(prefix - k, 0)
+print(answer)
+`,
+    samples: [
+      { input: '5 3\n1 2 3 0 1\n', output: '3\n' },
+      { input: '4 -2\n-1 -1 2 -2\n', output: '3\n' },
+    ],
   },
   {
-    label: 'Maximum · off by one',
+    label: 'Inversions · correct',
     problem:
-      'The first line contains an integer n (1 <= n <= 100000). The second line contains n integers separated by spaces. Print the maximum of the n integers.',
-    solution: 'n = int(input())\na = list(map(int, input().split()))\nprint(max(a[1:]))\n',
-    samples: [{ input: '3\n1 5 2\n', output: '5\n' }],
+      'The first line contains an integer n (1 <= n <= 100000). The second line contains n integers a_i (-10^9 <= a_i <= 10^9). Print the number of pairs (i, j) with i < j and a_i > a_j. Equal values do not count.',
+    solution: `import sys
+data = list(map(int, sys.stdin.read().split()))
+n = data[0]
+a = data[1:1 + n]
+answer = 0
+for i in range(n):
+    for j in range(i + 1, n):
+        if a[i] > a[j]:
+            answer += 1
+print(answer)
+`,
+    samples: [
+      { input: '5\n2 4 1 3 5\n', output: '3\n' },
+      { input: '4\n3 3 1 2\n', output: '4\n' },
+    ],
   },
   {
-    label: 'Sum · wrong operator',
-    problem: 'Read two integers a and b on one line. Print their sum.',
-    solution: 'a, b = map(int, input().split())\nprint(a - b)\n',
-    samples: [{ input: '2 3\n', output: '5\n' }],
+    label: 'Distinct substring · bug',
+    problem:
+      'Read one line containing only lowercase letters a, b or c. Its length is between 1 and 100000. Print the length of the longest contiguous substring in which every character appears at most once.',
+    solution: `s = input().strip()
+last = {}
+start = 0
+best = 0
+for i, ch in enumerate(s):
+    if ch in last and last[ch] >= start:
+        start = last[ch]
+    last[ch] = i
+    best = max(best, i - start + 1)
+print(best)
+`,
+    samples: [
+      { input: 'abc\n', output: '3\n' },
+      { input: 'cba\n', output: '3\n' },
+    ],
   },
 ];
 

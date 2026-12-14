@@ -84,7 +84,7 @@ export default function InputPane({
       </div>
 
       <div className="examples" aria-label="Buggy examples">
-        <span className="examples-label">Or start with a buggy answer:</span>
+        <span className="examples-label">Or start with a sample answer (two have bugs):</span>
         {examples.map((example) => (
           <button
             type="button"
