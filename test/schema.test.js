@@ -3,12 +3,21 @@ import assert from 'node:assert/strict';
 import {
   extractJsonObject,
   parseAnalysis,
+  parseHints,
   validateAnalysis,
+  validateHints,
 } from '../shared/schema.js';
 
 const VALID = {
   brute_force_python: 'import sys\nprint(len(sys.stdin.read().split()))\n',
   generator_python: 'def gen(seed, size):\n    return "a " * size + "\\n"\n',
+};
+
+const VALID_HINTS = {
+  special_input: 'The input is a single uppercase A, but the vowel check only looks for lowercase letters.',
+  flawed_idea:
+    'The code assumes every vowel is lowercase. It never normalizes the input before comparing characters.',
+  line_to_look_at: 'Line 2: `print(sum(1 for ch in s if ch in "aeiou"))` — trace which characters ch can take.',
 };
 
 test('extractJsonObject parses plain JSON', () => {
@@ -93,4 +102,44 @@ test('parseAnalysis reports invalid JSON without throwing', () => {
   const result = parseAnalysis('totally not json');
   assert.equal(result.ok, false);
   assert.match(result.errors.join(' '), /JSON/);
+});
+
+test('validateHints accepts the three required hints', () => {
+  const result = validateHints(VALID_HINTS);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.value, VALID_HINTS);
+});
+
+test('validateHints rejects missing, empty and oversized hints', () => {
+  const missing = validateHints({ special_input: 'x' });
+  assert.equal(missing.ok, false);
+  assert.match(missing.errors.join(' '), /flawed_idea/);
+  assert.match(missing.errors.join(' '), /line_to_look_at/);
+
+  const empty = validateHints({ ...VALID_HINTS, flawed_idea: '   ' });
+  assert.equal(empty.ok, false);
+  assert.match(empty.errors.join(' '), /non-empty/);
+
+  const oversized = validateHints({ ...VALID_HINTS, special_input: 'x'.repeat(2000) });
+  assert.equal(oversized.ok, false);
+  assert.match(oversized.errors.join(' '), /longer than/);
+});
+
+test('validateHints rejects markdown code blocks', () => {
+  const result = validateHints({
+    ...VALID_HINTS,
+    line_to_look_at: '```python\nprint(sum(...))\n```',
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.errors.join(' '), /plain text/);
+});
+
+test('parseHints parses fenced JSON and rejects non-objects', () => {
+  const parsed = parseHints('```json\n' + JSON.stringify(VALID_HINTS) + '\n```');
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.value.special_input, VALID_HINTS.special_input);
+
+  const bad = parseHints('[]');
+  assert.equal(bad.ok, false);
+  assert.match(bad.errors.join(' '), /JSON object/);
 });

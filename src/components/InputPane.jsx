@@ -6,6 +6,8 @@ export default function InputPane({
   samples,
   running,
   formError,
+  examples,
+  onLoadExample,
   onProblemChange,
   onSolutionChange,
   onSampleChange,
@@ -20,6 +22,21 @@ export default function InputPane({
       <p className="muted small">
         Array, string or integer problems with one correct output. Python, stdin/stdout only.
       </p>
+
+      <div className="examples">
+        <span className="small muted">Try a buggy example:</span>
+        {examples.map((example) => (
+          <button
+            type="button"
+            key={example.label}
+            className="ghost small-btn"
+            onClick={() => onLoadExample(example)}
+            disabled={running}
+          >
+            {example.label}
+          </button>
+        ))}
+      </div>
 
       <div className="stack">
         <label className="field">

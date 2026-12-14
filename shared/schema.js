@@ -8,6 +8,9 @@ export const LIMITS = {
   code: 30000,
   maxSamples: 5,
   hint: 1200,
+  failingInput: 100000,
+  failingOutput: 20000,
+  failingError: 4000,
 };
 
 function isPlainObject(value) {
@@ -133,6 +136,45 @@ export function validateAnalysis(value) {
 export function parseAnalysis(text) {
   try {
     return validateAnalysis(extractJsonObject(text));
+  } catch (error) {
+    return { ok: false, errors: [error.message] };
+  }
+}
+
+export const HINT_FIELDS = ['special_input', 'flawed_idea', 'line_to_look_at'];
+
+export function validateHints(value) {
+  if (!isPlainObject(value)) {
+    return { ok: false, errors: ['Expected a JSON object.'] };
+  }
+
+  const errors = [];
+  const hints = {};
+
+  for (const field of HINT_FIELDS) {
+    const text = value[field];
+    if (typeof text !== 'string' || !text.trim()) {
+      errors.push(`${field} must be a non-empty string.`);
+      continue;
+    }
+    if (text.length > LIMITS.hint) {
+      errors.push(`${field} is longer than ${LIMITS.hint} characters.`);
+      continue;
+    }
+    if (text.includes('```')) {
+      errors.push(`${field} must be plain text, not a markdown code block.`);
+      continue;
+    }
+    hints[field] = text.trim();
+  }
+
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, value: hints };
+}
+
+export function parseHints(text) {
+  try {
+    return validateHints(extractJsonObject(text));
   } catch (error) {
     return { ok: false, errors: [error.message] };
   }

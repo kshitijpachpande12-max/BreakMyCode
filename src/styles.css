@@ -221,6 +221,14 @@ textarea.code-input {
   font-size: 0.82rem;
 }
 
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.8rem;
+}
+
 .samples-head {
   display: flex;
   align-items: center;
@@ -306,10 +314,57 @@ textarea.code-input {
   }
 }
 
-.hints-slot {
+.hints {
   margin-top: 1rem;
   padding-top: 1rem;
   border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.hints-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.hints-head h3 {
+  margin: 0;
+}
+
+.hint-list {
+  margin: 0;
+  padding-left: 1.3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.hint-item strong {
+  display: block;
+  font-size: 0.78rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hint-item p {
+  margin: 0.15rem 0 0;
+  white-space: pre-wrap;
+}
+
+.hint-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hint-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
 }
 
 .button-row {

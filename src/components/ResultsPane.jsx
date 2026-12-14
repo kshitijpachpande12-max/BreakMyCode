@@ -167,7 +167,7 @@ function OutcomeError({ outcome }) {
     <div className="stack">
       <div className="notice notice-error">
         <strong>Could not test against a trusted reference.</strong>
-        <p>{outcome.message}</p>
+        <p>{outcome.message || outcome.error}</p>
       </div>
       <SampleCheckLine outcome={{ ...outcome, regenerated: outcome.regenerated }} />
       <MismatchList mismatches={outcome.verification?.mismatches} />
@@ -175,7 +175,73 @@ function OutcomeError({ outcome }) {
   );
 }
 
-export default function ResultsPane({ state }) {
+const HINT_ITEMS = [
+  { key: 'special_input', title: "What's special about this input" },
+  { key: 'flawed_idea', title: 'The flawed idea' },
+  { key: 'line_to_look_at', title: 'Line to look at' },
+];
+
+function Hints({ hintState, onReveal }) {
+  const { status, hints, revealed, error } = hintState;
+  const loading = status === 'loading';
+  const exhausted = revealed >= HINT_ITEMS.length;
+
+  let buttonLabel = `Reveal hint ${revealed + 1} of ${HINT_ITEMS.length}`;
+  if (loading) buttonLabel = 'Preparing hints…';
+  else if (exhausted) buttonLabel = 'All hints revealed';
+  else if (status === 'error') buttonLabel = 'Try hints again';
+
+  return (
+    <section className="hints" aria-labelledby="hints-heading">
+      <div className="hints-head">
+        <h3 id="hints-heading">Hints</h3>
+        <span className="small muted">
+          {revealed} of {HINT_ITEMS.length} revealed
+        </span>
+      </div>
+      <p className="small muted">
+        Revealed one at a time. The app will not give you corrected code.
+      </p>
+
+      {hints && revealed > 0 ? (
+        <ol className="hint-list">
+          {HINT_ITEMS.slice(0, revealed).map((item) => (
+            <li key={item.key} className="hint-item">
+              <strong>{item.title}</strong>
+              <p>{hints[item.key]}</p>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+
+      {status === 'error' ? (
+        <div className="notice notice-error">
+          <strong>Could not load hints.</strong>
+          <p>{error}</p>
+        </div>
+      ) : null}
+
+      <div className="hint-actions">
+        <button type="button" className="primary" onClick={onReveal} disabled={loading || exhausted}>
+          {loading ? <span className="spinner" aria-hidden="true" /> : null}
+          {buttonLabel}
+        </button>
+      </div>
+
+      {loading ? (
+        <p className="small muted">
+          The AI is writing the hints. This can take about 30 seconds.
+        </p>
+      ) : null}
+
+      <p className="caveat">
+        Hints are AI-generated and can miss the real issue. They deliberately stop before the fix.
+      </p>
+    </section>
+  );
+}
+
+export default function ResultsPane({ state, hintState, onRevealHint }) {
   const { status, message, progress, outcome, error } = state;
 
   return (
@@ -211,8 +277,8 @@ export default function ResultsPane({ state }) {
         </>
       ) : null}
 
-      {status === 'done' && outcome?.status === 'failed' ? (
-        <p className="small muted hints-slot">Hints are added in the next phase.</p>
+      {status === 'done' && outcome?.status === 'failed' && hintState ? (
+        <Hints hintState={hintState} onReveal={onRevealHint} />
       ) : null}
     </section>
   );

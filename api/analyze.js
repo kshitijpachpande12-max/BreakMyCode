@@ -1,4 +1,4 @@
-import { LIMITS, parseAnalysis } from '../shared/schema.js';
+import { LIMITS, parseAnalysis, parseHints } from '../shared/schema.js';
 
 export const config = { maxDuration: 60 };
 
@@ -211,8 +211,8 @@ The app supports array, string and integer problems with one correct output. If 
 
 Return only the JSON object: no markdown fences, no comments, no text before or after.`;
 
-function buildAnalyzeMessages({ problem, samples, feedback }) {
-  const sampleText = samples
+function sampleTextFor(samples) {
+  return samples
     .map(
       (sample, index) => `--- SAMPLE ${index + 1} INPUT (stdin) ---
 ${sample.input}
@@ -220,6 +220,18 @@ ${sample.input}
 ${sample.output}`,
     )
     .join('\n\n');
+}
+
+function numberedSolution(solution) {
+  return solution
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line, index) => `${String(index + 1).padStart(3, ' ')} | ${line}`)
+    .join('\n');
+}
+
+function buildAnalyzeMessages({ problem, samples, feedback }) {
+  const sampleText = sampleTextFor(samples);
 
   const feedbackText = feedback
     ? `\n\nA previous attempt failed sample verification. Fix it in this attempt.
@@ -240,6 +252,107 @@ ${sampleText}${feedbackText}
 Return the JSON object now.`,
     },
   ];
+}
+
+const HINTS_SYSTEM = `You give progressive hints to a student whose Python solution fails one small test case. You are a tutor, not a code generator.
+
+Return ONE JSON object with exactly these keys:
+{"special_input":"...", "flawed_idea":"...", "line_to_look_at":"..."}
+
+Each value is plain text, one to three sentences, at most 1200 characters. No markdown fences and no code blocks.
+
+special_input:
+- Explain what is special or easy to miss about this exact failing input.
+- Point at the concrete value, pattern or boundary that triggers the bug.
+
+flawed_idea:
+- Explain the flawed assumption or approach in the student's code that this input exposes.
+- Describe the idea, not a replacement algorithm.
+
+line_to_look_at:
+- Name the 1-based line number from the numbered solution.
+- Quote only that existing line (do not rewrite it) and say in one sentence what to trace.
+
+Hard rules:
+- NEVER provide corrected code, a corrected line, pseudo-code for the fix, or a complete solution.
+- Do not tell the student what to change the line into. Point at the issue; the student must find the fix.
+- The expected output came from an AI-generated brute force. If it seems suspicious, say to re-check the samples, but do not invent a different answer.
+- Be concrete, calm and encouraging. Do not pad with generic advice.
+
+Return only the JSON object: no markdown fences, no text before or after.`;
+
+function buildHintsMessages({ problem, samples, solution, failing }) {
+  return [
+    { role: 'system', content: HINTS_SYSTEM },
+    {
+      role: 'user',
+      content: `--- PROBLEM STATEMENT ---
+${problem}
+
+--- SAMPLE TESTS ---
+${sampleTextFor(samples)}
+
+--- STUDENT SOLUTION (numbers are line numbers) ---
+${numberedSolution(solution)}
+
+--- SMALLEST FAILING CASE ---
+Reason: ${failing.reason || 'the outputs differ'}
+Input (stdin):
+${failing.input || '(empty input)'}
+Expected output (AI brute force):
+${failing.expected || '(empty output)'}
+Student output:
+${failing.actual || '(empty output)'}
+Error:
+${failing.error || '(none)'}
+
+The expected output comes from an AI-generated reference that was checked against the samples, but it can still be wrong.
+
+Return the JSON object now.`,
+    },
+  ];
+}
+
+function parseFailing(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new HttpError(400, 'failing must be an object describing the failing case.');
+  }
+  return {
+    input: requireString(value, 'input', { max: LIMITS.failingInput, allowBlank: true }),
+    expected: requireString(value, 'expected', { max: LIMITS.failingOutput, allowBlank: true }),
+    actual: requireString(value, 'actual', { max: LIMITS.failingOutput, allowBlank: true }),
+    error:
+      value.error == null
+        ? ''
+        : requireString(value, 'error', { max: LIMITS.failingError, allowBlank: true }),
+    reason:
+      value.reason == null
+        ? ''
+        : requireString(value, 'reason', { max: 200, allowBlank: true }),
+  };
+}
+
+async function handleHints(body, res) {
+  const problem = requireString(body, 'problem', { max: LIMITS.problem });
+  const solution = requireString(body, 'solution', { max: LIMITS.solution });
+  const samples = parseSamples(body.samples);
+  const failing = parseFailing(body.failing);
+
+  const { content, finishReason } = await callModel({
+    messages: buildHintsMessages({ problem, samples, solution, failing }),
+    maxTokens: 2000,
+  });
+
+  const parsed = parseHints(content);
+  if (!parsed.ok) {
+    const suffix = finishReason === 'length' ? ' The response was cut off for length.' : '';
+    throw new HttpError(
+      502,
+      `The model did not return valid hints JSON. ${parsed.errors.join(' ')}${suffix}`,
+    );
+  }
+
+  return sendJson(res, 200, { hints: parsed.value });
 }
 
 async function handleAnalyze(body, res) {
@@ -286,6 +399,10 @@ export default async function handler(req, res) {
     const mode = body.mode || 'analyze';
     if (mode === 'analyze') {
       await handleAnalyze(body, res);
+      return;
+    }
+    if (mode === 'hints') {
+      await handleHints(body, res);
       return;
     }
 
