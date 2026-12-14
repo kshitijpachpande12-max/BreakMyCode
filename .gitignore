@@ -1,1 +1,14 @@
+node_modules/
+dist/
+dist-ssr/
+coverage/
+.vercel/
+
+# Secrets: never commit env files
 .env
+.env.*
+!.env.example
+*.local
+
+.DS_Store
+*.log
