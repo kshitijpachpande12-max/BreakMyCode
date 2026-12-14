@@ -4,38 +4,29 @@ function Progress({ progress, message }) {
   const percent = progress ? Math.round((progress.completed / progress.total) * 100) : 0;
 
   return (
-    <div className="stack">
-      <p className="status">
-        <span className="spinner" aria-hidden="true" /> {message || 'Working…'}
-      </p>
+    <div className="progress-note">
+      <p className="note-status">{message || 'Working…'}</p>
       {progress ? (
-        <div className="progress-card" aria-live="polite">
-          <div className="progress-top">
-            <div>
-              <span className="progress-count">{progress.completed}</span>
-              <span className="progress-of"> / {progress.total} cases</span>
-            </div>
-            <span className="progress-phase">{progress.phase}</span>
-          </div>
+        <>
+          <p className="progress-count" aria-live="polite">
+            {progress.completed} <span>/ {progress.total} cases</span>
+          </p>
           <div
-            className="progress"
+            className="progress-line"
             role="progressbar"
             aria-valuenow={percent}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuetext={`${progress.completed} of ${progress.total} cases checked`}
           >
-            <div className="progress-bar" style={{ width: `${percent}%` }} />
+            <span style={{ width: `${percent}%` }} />
           </div>
-          <p className="progress-label">Size {progress.size} / 10 · {progress.phase}</p>
-        </div>
+          <p className="small pencil">
+            Size {progress.size} / 10 · {progress.phase}
+          </p>
+        </>
       ) : (
-        <div className="ai-loading" role="status" aria-live="polite">
-          <div className="skeleton skeleton-line short" />
-          <div className="skeleton skeleton-line" />
-          <div className="skeleton skeleton-block" />
-          <p className="small muted">Building a reference and generator. No tests yet.</p>
-        </div>
+        <p className="small pencil">Building the reference and generator. No tests yet.</p>
       )}
     </div>
   );
@@ -45,10 +36,7 @@ function SampleCheckLine({ outcome }) {
   if (!outcome?.verification?.ok) return null;
   const count = outcome.verification.sampleCount;
   return (
-    <p className="small muted">
-      <span className="check-dot" aria-hidden="true">
-        ✓
-      </span>
+    <p className="small pencil">
       AI brute force matched {count} sample test{count === 1 ? '' : 's'}, twice each
       {outcome.verification.runs
         ? ` (${outcome.verification.runs} runs, second pass reversed)`
@@ -61,18 +49,14 @@ function SampleCheckLine({ outcome }) {
 function MismatchList({ mismatches }) {
   if (!mismatches?.length) return null;
   return (
-    <div className="stack">
+    <div className="note-stack">
       {mismatches.slice(0, 3).map((mismatch, position) => (
-        <div key={`${mismatch.index}-${mismatch.pass}-${position}`} className="notice">
-          <strong>
-            Sample {mismatch.index + 1} mismatch{mismatch.pass === 2 ? ' (repeat run)' : ''}.
-          </strong>
-          <p>
-            Expected <code>{JSON.stringify(mismatch.expected)}</code>, got{' '}
-            <code>{JSON.stringify(mismatch.actual)}</code>.
-          </p>
-          {mismatch.error ? <p className="small muted">{mismatch.error}</p> : null}
-        </div>
+        <p key={`${mismatch.index}-${mismatch.pass}-${position}`} className="small">
+          Sample {mismatch.index + 1} mismatch{mismatch.pass === 2 ? ' (repeat run)' : ''}: expected{' '}
+          <code>{JSON.stringify(mismatch.expected)}</code>, got{' '}
+          <code>{JSON.stringify(mismatch.actual)}</code>.
+          {mismatch.error ? ` ${mismatch.error}` : ''}
+        </p>
       ))}
     </div>
   );
@@ -82,7 +66,7 @@ function TokenOutput({ title, tokens, otherTokens, emptyLabel }) {
   const missingCount = Math.max(0, otherTokens.length - tokens.length);
 
   return (
-    <div className="output-card">
+    <div className="output-line">
       <h4>{title}</h4>
       {tokens.length ? (
         <div className="token-list">
@@ -95,8 +79,8 @@ function TokenOutput({ title, tokens, otherTokens, emptyLabel }) {
             </span>
           ))}
           {Array.from({ length: missingCount }, (_, index) => (
-            <span key={`missing-${index}`} className="token token-diff token-missing">
-              ∅
+            <span key={`missing-${index}`} className="token token-missing">
+              (none)
             </span>
           ))}
         </div>
@@ -107,21 +91,35 @@ function TokenOutput({ title, tokens, otherTokens, emptyLabel }) {
   );
 }
 
+function CircledInput({ input }) {
+  return (
+    <div className="circled-input">
+      <pre>{input || '(empty input)'}</pre>
+      <svg
+        className="pen-circle"
+        viewBox="0 0 320 90"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M160 8 C232 5 302 14 308 42 C314 70 238 82 156 81 C68 80 13 65 16 39 C19 17 82 10 160 8"
+          pathLength="100"
+        />
+      </svg>
+      <span className="pen-note">fails here</span>
+    </div>
+  );
+}
+
 function FailingCase({ outcome }) {
   const skipped = outcome.skipped ?? 0;
   const expectedTokens = tokenize(outcome.expected);
   const actualTokens = tokenize(outcome.actual);
 
   return (
-    <div className="failure-card">
-      <div className="broken-banner">
-        <span className="broken-dot" aria-hidden="true" />
-        Broken!
-      </div>
-
-      <div className="notice notice-fail">
-        <strong>Failing case found</strong> — {outcome.reason}
-      </div>
+    <div className="margin-note note-fail">
+      <h3 className="pen-heading">Failing case found</h3>
+      <p className="note-reason">{outcome.reason}</p>
 
       <SampleCheckLine outcome={outcome} />
 
@@ -144,12 +142,10 @@ function FailingCase({ outcome }) {
         </div>
       </dl>
 
-      <div className="input-block">
-        <h3>Smallest failing input</h3>
-        <pre>{outcome.input || '(empty input)'}</pre>
-      </div>
+      <h4>Smallest failing input</h4>
+      <CircledInput input={outcome.input} />
 
-      <div className="output-grid">
+      <div className="output-compare">
         <TokenOutput
           title="Expected · AI brute force"
           tokens={expectedTokens}
@@ -166,13 +162,13 @@ function FailingCase({ outcome }) {
 
       {outcome.error ? (
         <div>
-          <h3>{outcome.reason === 'timeout' ? 'Timeout' : 'Runtime error'}</h3>
-          <pre>{outcome.error}</pre>
+          <h4>{outcome.reason === 'timeout' ? 'Timeout' : 'Runtime error'}</h4>
+          <pre className="error-pre">{outcome.error}</pre>
         </div>
       ) : null}
 
       {outcome.firstDiff ? (
-        <p className="diff-note">
+        <p className="small diff-note">
           First difference — token #{outcome.firstDiff.index + 1}: expected{' '}
           <code>{outcome.firstDiff.expected ?? '(nothing)'}</code>, got{' '}
           <code>{outcome.firstDiff.actual ?? '(nothing)'}</code>.
@@ -192,22 +188,20 @@ function NoFailure({ outcome }) {
 
   if (outcome.status === 'inconclusive') {
     return (
-      <div className="notice">
-        <strong>No usable failing case found.</strong>
+      <div className="margin-note">
+        <h3 className="pen-heading">No usable failing case found.</h3>
         <p>
           Every generated case was skipped because the AI brute force failed or timed out on it.
           This run is inconclusive; try again or simplify the problem statement.
         </p>
-        <p className="caveat">
-          The brute force is AI-generated and can be wrong.
-        </p>
+        <p className="caveat">The brute force is AI-generated and can be wrong.</p>
       </div>
     );
   }
 
   return (
-    <div className="notice notice-ok">
-      <strong>No failing case found.</strong>
+    <div className="margin-note">
+      <div className="stamp">No failing case found</div>
       <p>
         Tested {outcome.completed} generated cases, smallest sizes first.
         {skipped > 0 ? ` ${skipped} case(s) were skipped because the brute force failed or timed out.` : ''}
@@ -222,12 +216,10 @@ function NoFailure({ outcome }) {
 
 function OutcomeError({ outcome }) {
   return (
-    <div className="stack">
-      <div className="notice notice-error">
-        <strong>Could not verify the AI reference.</strong>
-        <p>{outcome.message || outcome.error}</p>
-        <p className="small muted">No verdict was given, so nothing is blamed on your code.</p>
-      </div>
+    <div className="margin-note note-error">
+      <h3 className="pen-heading">Could not verify the AI reference.</h3>
+      <p>{outcome.message || outcome.error}</p>
+      <p className="small pencil">No verdict was given, so nothing is blamed on your code.</p>
       <SampleCheckLine outcome={{ ...outcome, regenerated: outcome.regenerated }} />
       <MismatchList mismatches={outcome.verification?.mismatches} />
     </div>
@@ -253,27 +245,21 @@ function Hints({ hintState, onReveal }) {
   return (
     <section className="hints" aria-labelledby="hints-heading">
       <div className="hints-head">
-        <h3 id="hints-heading">Hints</h3>
-        <span className="small muted">
+        <h3 id="hints-heading" className="pen-heading">
+          Hints
+        </h3>
+        <span className="small pencil">
           {revealed} of {HINT_ITEMS.length} revealed
         </span>
       </div>
-      <p className="small muted">
-        Revealed one at a time. The app will not give you corrected code.
-      </p>
+      <p className="small pencil">Revealed one at a time. No corrected code.</p>
 
-      {loading ? (
-        <div className="hint-skeleton" aria-hidden="true">
-          <div className="skeleton skeleton-line short" />
-          <div className="skeleton skeleton-line" />
-          <div className="skeleton skeleton-block" />
-        </div>
-      ) : null}
+      {loading ? <p className="small pencil">Writing the hints in the margin…</p> : null}
 
       {hints && revealed > 0 ? (
         <ol className="hint-list">
-          {HINT_ITEMS.slice(0, revealed).map((item) => (
-            <li key={item.key} className="hint-item">
+          {HINT_ITEMS.slice(0, revealed).map((item, index) => (
+            <li key={item.key} className={index === 2 ? 'hint-item hint-final' : 'hint-item'}>
               <strong>{item.title}</strong>
               <p>{hints[item.key]}</p>
             </li>
@@ -282,7 +268,7 @@ function Hints({ hintState, onReveal }) {
       ) : null}
 
       {status === 'error' ? (
-        <div className="notice notice-error">
+        <div className="note-error">
           <strong>Could not load hints.</strong>
           <p>{error}</p>
         </div>
@@ -291,20 +277,13 @@ function Hints({ hintState, onReveal }) {
       <div className="hint-actions">
         <button
           type="button"
-          className="primary hint-button"
+          className="main-button hint-button"
           onClick={onReveal}
           disabled={loading || exhausted}
         >
-          {loading ? <span className="spinner" aria-hidden="true" /> : null}
           {buttonLabel}
         </button>
       </div>
-
-      {loading ? (
-        <p className="small muted">
-          The AI is writing the hints. This can take about 30 seconds.
-        </p>
-      ) : null}
 
       <p className="caveat">
         Hints are AI-generated and can miss the real issue. They deliberately stop before the fix.
@@ -317,34 +296,29 @@ export default function ResultsPane({ state, hintState, onRevealHint }) {
   const { status, message, progress, outcome, error } = state;
 
   return (
-    <section className="pane results-pane" aria-labelledby="results-heading">
-      <div className="results-head">
-        <div className="pane-heading">
-          <span className="eyebrow">02 / Results</span>
-          <h2 id="results-heading">Results</h2>
-        </div>
-        <span className="badge">AI reference · can be wrong</span>
+    <aside className="margin-notes" aria-labelledby="results-heading">
+      <div className="notes-head">
+        <span className="section-number">03</span>
+        <h2 id="results-heading">Red pen notes</h2>
+        <p className="small pencil">AI reference · can be wrong</p>
       </div>
 
       {status === 'idle' ? (
-        <div className="empty-state">
-          <div className="empty-mark" aria-hidden="true">
-            ⌁
-          </div>
-          <p>
-            <strong>Ready to break your code.</strong>
+        <div className="empty-note">
+          <p>Nothing marked yet.</p>
+          <p className="small pencil">
+            Add a problem and one sample, or grab a buggy answer, then check my code.
           </p>
-          <p>Add a problem and one sample, or grab a buggy example on the left.</p>
         </div>
       ) : null}
 
       {status === 'running' ? <Progress progress={progress} message={message} /> : null}
 
       {status === 'error' ? (
-        <div className="notice notice-error">
-          <strong>That run didn’t finish.</strong>
+        <div className="margin-note note-error">
+          <h3 className="pen-heading">That run didn’t finish.</h3>
           <p>{error}</p>
-          <p className="small muted">Try again in a moment — the AI provider can be slow.</p>
+          <p className="small pencil">Try again in a moment — the AI provider can be slow.</p>
         </div>
       ) : null}
 
@@ -361,6 +335,6 @@ export default function ResultsPane({ state, hintState, onRevealHint }) {
       {status === 'done' && outcome?.status === 'failed' && hintState ? (
         <Hints hintState={hintState} onReveal={onRevealHint} />
       ) : null}
-    </section>
+    </aside>
   );
 }

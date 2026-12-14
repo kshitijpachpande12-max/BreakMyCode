@@ -1,4 +1,60 @@
+import { useRef, useState } from 'react';
+
 const MAX_SAMPLES = 3;
+const LINE_HEIGHT = 24;
+const CODE_TOP_PADDING = 10;
+
+function CodeEditor({ value, onChange, disabled, suspectLine }) {
+  const gutterRef = useRef(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const lineCount = value.split('\n').length;
+  const underlineLine =
+    Number.isInteger(suspectLine) && suspectLine > 0 && suspectLine <= lineCount
+      ? suspectLine
+      : null;
+
+  function handleScroll(event) {
+    const top = event.currentTarget.scrollTop;
+    setScrollTop(top);
+    if (gutterRef.current) gutterRef.current.scrollTop = top;
+  }
+
+  return (
+    <div className="code-editor">
+      <div className="line-gutter" ref={gutterRef} aria-hidden="true">
+        {Array.from({ length: lineCount }, (_, index) => (
+          <span key={index}>{index + 1}</span>
+        ))}
+      </div>
+      <textarea
+        className="code-area"
+        rows={12}
+        maxLength={20000}
+        wrap="off"
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        onScroll={handleScroll}
+        placeholder={'import sys\n\ndef main():\n    ...\n\nmain()'}
+        spellCheck={false}
+        aria-label="Your Python solution"
+      />
+      {underlineLine ? (
+        <svg
+          className="pen-underline"
+          style={{
+            top: CODE_TOP_PADDING + (underlineLine - 1) * LINE_HEIGHT + 17 - scrollTop,
+          }}
+          viewBox="0 0 100 8"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path d="M2 5 Q 25 3 50 5 T 98 4" pathLength="100" />
+        </svg>
+      ) : null}
+    </div>
+  );
+}
 
 export default function InputPane({
   problem,
@@ -7,6 +63,7 @@ export default function InputPane({
   running,
   formError,
   examples,
+  suspectLine,
   onLoadExample,
   onProblemChange,
   onSolutionChange,
@@ -17,22 +74,22 @@ export default function InputPane({
   onCancel,
 }) {
   return (
-    <section className="pane input-pane" aria-labelledby="input-heading">
-      <div className="pane-heading">
-        <span className="eyebrow">01 / Input</span>
-        <h2 id="input-heading">Your problem</h2>
+    <section className="input-sheet" aria-labelledby="input-heading">
+      <div className="section-heading">
+        <span className="section-number">01</span>
+        <div>
+          <h2 id="input-heading">The question</h2>
+          <p className="section-note">Fill this in like an answer sheet.</p>
+        </div>
       </div>
-      <p className="muted small">
-        Array, string or integer problems with one correct output. Python, stdin/stdout only.
-      </p>
 
       <div className="examples" aria-label="Buggy examples">
-        <span className="examples-label">One-click buggy examples</span>
+        <span className="examples-label">Or start with a buggy answer:</span>
         {examples.map((example) => (
           <button
             type="button"
             key={example.label}
-            className="ghost small-btn example-chip"
+            className="text-button"
             onClick={() => onLoadExample(example)}
             disabled={running}
           >
@@ -41,31 +98,31 @@ export default function InputPane({
         ))}
       </div>
 
-      <div className="stack">
-        <label className="field">
-          <span>Problem statement</span>
-          <textarea
-            rows={7}
-            maxLength={10000}
-            value={problem}
-            disabled={running}
-            onChange={(event) => onProblemChange(event.target.value)}
-            placeholder="Paste the full statement, including input format, output format and constraints."
-          />
-        </label>
+      <label className="field">
+        <span>Problem statement</span>
+        <textarea
+          rows={6}
+          maxLength={10000}
+          value={problem}
+          disabled={running}
+          onChange={(event) => onProblemChange(event.target.value)}
+          placeholder="Paste the full statement, including input format, output format and constraints."
+        />
+      </label>
 
-        <div className="samples-head">
-          <h3>Sample tests</h3>
-          <button
-            type="button"
-            className="ghost small-btn"
-            onClick={onAddSample}
-            disabled={running || samples.length >= MAX_SAMPLES}
-          >
-            + Add sample
-          </button>
-        </div>
+      <div className="samples-head">
+        <h3>Sample tests</h3>
+        <button
+          type="button"
+          className="text-button"
+          onClick={onAddSample}
+          disabled={running || samples.length >= MAX_SAMPLES}
+        >
+          + Add sample
+        </button>
+      </div>
 
+      <div className="samples-list">
         {samples.map((sample, index) => (
           <fieldset className="sample" key={index} disabled={running}>
             <legend>Sample {index + 1}</legend>
@@ -76,7 +133,7 @@ export default function InputPane({
                 maxLength={5000}
                 value={sample.input}
                 onChange={(event) => onSampleChange(index, 'input', event.target.value)}
-                placeholder={'e.g. 3\\n1 2 3'}
+                placeholder={'e.g. 3\n1 2 3'}
                 spellCheck={false}
                 className="code-input"
               />
@@ -96,7 +153,7 @@ export default function InputPane({
             {samples.length > 1 ? (
               <button
                 type="button"
-                className="ghost small-btn remove-sample"
+                className="text-button remove-sample"
                 onClick={() => onRemoveSample(index)}
               >
                 Remove sample {index + 1}
@@ -104,33 +161,34 @@ export default function InputPane({
             ) : null}
           </fieldset>
         ))}
+      </div>
 
-        <label className="field">
-          <span>Your Python solution</span>
-          <textarea
-            rows={11}
-            maxLength={20000}
-            value={solution}
-            disabled={running}
-            onChange={(event) => onSolutionChange(event.target.value)}
-            placeholder={'import sys\n\ndef main():\n    ...\n\nmain()'}
-            spellCheck={false}
-            className="code-input"
-          />
-        </label>
-
-        {formError ? <div className="notice notice-error">{formError}</div> : null}
-
-        <div className="button-row">
-          <button type="button" className="primary" onClick={onRun} disabled={running}>
-            Find a failing case
-          </button>
-          {running ? (
-            <button type="button" onClick={onCancel}>
-              Cancel
-            </button>
-          ) : null}
+      <div className="solution-head">
+        <span className="section-number">02</span>
+        <div>
+          <h3>Your Python solution</h3>
+          <p className="section-note">This is the answer being checked.</p>
         </div>
+      </div>
+
+      <CodeEditor
+        value={solution}
+        onChange={onSolutionChange}
+        disabled={running}
+        suspectLine={suspectLine}
+      />
+
+      {formError ? <p className="form-error">{formError}</p> : null}
+
+      <div className="button-row">
+        <button type="button" className="main-button" onClick={onRun} disabled={running}>
+          Check my code
+        </button>
+        {running ? (
+          <button type="button" className="text-button" onClick={onCancel}>
+            Cancel
+          </button>
+        ) : null}
       </div>
     </section>
   );
