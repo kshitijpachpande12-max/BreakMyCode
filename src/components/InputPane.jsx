@@ -17,19 +17,22 @@ export default function InputPane({
   onCancel,
 }) {
   return (
-    <section className="pane" aria-labelledby="input-heading">
-      <h2 id="input-heading">Your problem</h2>
+    <section className="pane input-pane" aria-labelledby="input-heading">
+      <div className="pane-heading">
+        <span className="eyebrow">01 / Input</span>
+        <h2 id="input-heading">Your problem</h2>
+      </div>
       <p className="muted small">
         Array, string or integer problems with one correct output. Python, stdin/stdout only.
       </p>
 
-      <div className="examples">
-        <span className="small muted">Try a buggy example:</span>
+      <div className="examples" aria-label="Buggy examples">
+        <span className="examples-label">One-click buggy examples</span>
         {examples.map((example) => (
           <button
             type="button"
             key={example.label}
-            className="ghost small-btn"
+            className="ghost small-btn example-chip"
             onClick={() => onLoadExample(example)}
             disabled={running}
           >

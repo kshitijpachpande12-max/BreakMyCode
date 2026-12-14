@@ -1,3 +1,5 @@
+import { tokenize } from '../lib/compare.js';
+
 function Progress({ progress, message }) {
   const percent = progress ? Math.round((progress.completed / progress.total) * 100) : 0;
 
@@ -7,22 +9,34 @@ function Progress({ progress, message }) {
         <span className="spinner" aria-hidden="true" /> {message || 'Working…'}
       </p>
       {progress ? (
-        <div className="progress-wrap">
+        <div className="progress-card" aria-live="polite">
+          <div className="progress-top">
+            <div>
+              <span className="progress-count">{progress.completed}</span>
+              <span className="progress-of"> / {progress.total} cases</span>
+            </div>
+            <span className="progress-phase">{progress.phase}</span>
+          </div>
           <div
             className="progress"
             role="progressbar"
             aria-valuenow={percent}
             aria-valuemin={0}
             aria-valuemax={100}
+            aria-valuetext={`${progress.completed} of ${progress.total} cases checked`}
           >
             <div className="progress-bar" style={{ width: `${percent}%` }} />
           </div>
-          <p className="progress-label">
-            Case {progress.completed} / {progress.total} · size {progress.size} / 10 ·{' '}
-            {progress.phase}
-          </p>
+          <p className="progress-label">Size {progress.size} / 10 · {progress.phase}</p>
         </div>
-      ) : null}
+      ) : (
+        <div className="ai-loading" role="status" aria-live="polite">
+          <div className="skeleton skeleton-line short" />
+          <div className="skeleton skeleton-line" />
+          <div className="skeleton skeleton-block" />
+          <p className="small muted">Building a reference and generator. No tests yet.</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -32,6 +46,9 @@ function SampleCheckLine({ outcome }) {
   const count = outcome.verification.sampleCount;
   return (
     <p className="small muted">
+      <span className="check-dot" aria-hidden="true">
+        ✓
+      </span>
       AI brute force matched {count} sample test{count === 1 ? '' : 's'}, twice each
       {outcome.verification.runs
         ? ` (${outcome.verification.runs} runs, second pass reversed)`
@@ -61,11 +78,47 @@ function MismatchList({ mismatches }) {
   );
 }
 
-function FailingCase({ outcome }) {
-  const skipped = outcome.skipped ?? 0;
+function TokenOutput({ title, tokens, otherTokens, emptyLabel }) {
+  const missingCount = Math.max(0, otherTokens.length - tokens.length);
 
   return (
-    <div className="stack">
+    <div className="output-card">
+      <h4>{title}</h4>
+      {tokens.length ? (
+        <div className="token-list">
+          {tokens.map((token, index) => (
+            <span
+              key={`${index}-${token}`}
+              className={`token${token !== otherTokens[index] ? ' token-diff' : ''}`}
+            >
+              {token}
+            </span>
+          ))}
+          {Array.from({ length: missingCount }, (_, index) => (
+            <span key={`missing-${index}`} className="token token-diff token-missing">
+              ∅
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className="output-empty">{emptyLabel}</p>
+      )}
+    </div>
+  );
+}
+
+function FailingCase({ outcome }) {
+  const skipped = outcome.skipped ?? 0;
+  const expectedTokens = tokenize(outcome.expected);
+  const actualTokens = tokenize(outcome.actual);
+
+  return (
+    <div className="failure-card">
+      <div className="broken-banner">
+        <span className="broken-dot" aria-hidden="true" />
+        Broken!
+      </div>
+
       <div className="notice notice-fail">
         <strong>Failing case found</strong> — {outcome.reason}
       </div>
@@ -91,19 +144,24 @@ function FailingCase({ outcome }) {
         </div>
       </dl>
 
-      <div>
+      <div className="input-block">
         <h3>Smallest failing input</h3>
         <pre>{outcome.input || '(empty input)'}</pre>
       </div>
 
-      <div>
-        <h3>Expected output (AI brute force)</h3>
-        <pre>{outcome.expected || '(empty output)'}</pre>
-      </div>
-
-      <div>
-        <h3>Your output</h3>
-        <pre>{outcome.actual || '(empty output)'}</pre>
+      <div className="output-grid">
+        <TokenOutput
+          title="Expected · AI brute force"
+          tokens={expectedTokens}
+          otherTokens={actualTokens}
+          emptyLabel="(empty output)"
+        />
+        <TokenOutput
+          title="Your output"
+          tokens={actualTokens}
+          otherTokens={expectedTokens}
+          emptyLabel="(empty output)"
+        />
       </div>
 
       {outcome.error ? (
@@ -166,8 +224,9 @@ function OutcomeError({ outcome }) {
   return (
     <div className="stack">
       <div className="notice notice-error">
-        <strong>Could not test against a trusted reference.</strong>
+        <strong>Could not verify the AI reference.</strong>
         <p>{outcome.message || outcome.error}</p>
+        <p className="small muted">No verdict was given, so nothing is blamed on your code.</p>
       </div>
       <SampleCheckLine outcome={{ ...outcome, regenerated: outcome.regenerated }} />
       <MismatchList mismatches={outcome.verification?.mismatches} />
@@ -203,6 +262,14 @@ function Hints({ hintState, onReveal }) {
         Revealed one at a time. The app will not give you corrected code.
       </p>
 
+      {loading ? (
+        <div className="hint-skeleton" aria-hidden="true">
+          <div className="skeleton skeleton-line short" />
+          <div className="skeleton skeleton-line" />
+          <div className="skeleton skeleton-block" />
+        </div>
+      ) : null}
+
       {hints && revealed > 0 ? (
         <ol className="hint-list">
           {HINT_ITEMS.slice(0, revealed).map((item) => (
@@ -222,7 +289,12 @@ function Hints({ hintState, onReveal }) {
       ) : null}
 
       <div className="hint-actions">
-        <button type="button" className="primary" onClick={onReveal} disabled={loading || exhausted}>
+        <button
+          type="button"
+          className="primary hint-button"
+          onClick={onReveal}
+          disabled={loading || exhausted}
+        >
           {loading ? <span className="spinner" aria-hidden="true" /> : null}
           {buttonLabel}
         </button>
@@ -245,25 +317,34 @@ export default function ResultsPane({ state, hintState, onRevealHint }) {
   const { status, message, progress, outcome, error } = state;
 
   return (
-    <section className="pane" aria-labelledby="results-heading">
+    <section className="pane results-pane" aria-labelledby="results-heading">
       <div className="results-head">
-        <h2 id="results-heading">Results</h2>
+        <div className="pane-heading">
+          <span className="eyebrow">02 / Results</span>
+          <h2 id="results-heading">Results</h2>
+        </div>
         <span className="badge">AI reference · can be wrong</span>
       </div>
 
       {status === 'idle' ? (
-        <p className="muted">
-          Paste a problem, at least one sample test and your solution. The app will look for a
-          small input that breaks your code, then give hints instead of the answer.
-        </p>
+        <div className="empty-state">
+          <div className="empty-mark" aria-hidden="true">
+            ⌁
+          </div>
+          <p>
+            <strong>Ready to break your code.</strong>
+          </p>
+          <p>Add a problem and one sample, or grab a buggy example on the left.</p>
+        </div>
       ) : null}
 
       {status === 'running' ? <Progress progress={progress} message={message} /> : null}
 
       {status === 'error' ? (
         <div className="notice notice-error">
-          <strong>Something went wrong.</strong>
+          <strong>That run didn’t finish.</strong>
           <p>{error}</p>
+          <p className="small muted">Try again in a moment — the AI provider can be slow.</p>
         </div>
       ) : null}
 

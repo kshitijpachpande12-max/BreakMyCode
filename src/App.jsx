@@ -11,6 +11,15 @@ import {
 } from './lib/runAnalysis.js';
 
 const MAX_SAMPLES = 3;
+const THEME_KEY = 'bmc-theme';
+
+function initialTheme() {
+  try {
+    return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
 
 const IDLE_RUN = {
   status: 'idle',
@@ -71,6 +80,7 @@ function validateForm({ problem, solution, samples }) {
 export default function App() {
   const isDev = new URLSearchParams(window.location.search).get('dev') === '1';
 
+  const [theme, setTheme] = useState(initialTheme);
   const [problem, setProblem] = useState('');
   const [solution, setSolution] = useState('');
   const [samples, setSamples] = useState([{ input: '', output: '' }]);
@@ -85,6 +95,17 @@ export default function App() {
   const hintsAbortRef = useRef(null);
   const hintsLoadingRef = useRef(false);
   const runContextRef = useRef(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#070c16' : '#f3f6fb');
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // Storage can be unavailable in private browsing; the toggle still works.
+    }
+  }, [theme]);
 
   useEffect(
     () => () => {
@@ -269,17 +290,32 @@ export default function App() {
   return (
     <div className="page">
       <header className="topbar">
-        <div>
-          <p className="brand">BreakMyCode</p>
+        <div className="brand-block">
+          <h1 className="brand">
+            <span className="brand-mark" aria-hidden="true">
+              ⌁
+            </span>
+            BreakMyCode
+          </h1>
           <p className="tagline">
             Find the smallest input that breaks your solution — then hints, not answers.
           </p>
         </div>
-        {import.meta.env.DEV ? (
-          <a className="text-link" href="/?dev=1">
-            Dev self-test
-          </a>
-        ) : null}
+        <div className="header-actions">
+          {import.meta.env.DEV ? (
+            <a className="text-link" href="/?dev=1">
+              Dev self-test
+            </a>
+          ) : null}
+          <button
+            type="button"
+            className="theme-toggle"
+            onClick={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
+            aria-pressed={theme === 'light'}
+          >
+            {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+          </button>
+        </div>
       </header>
 
       <main className="panes">
