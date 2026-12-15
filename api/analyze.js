@@ -297,7 +297,7 @@ const HINTS_SYSTEM = `You give progressive hints to a student whose Python solut
 Return ONE JSON object with exactly these keys:
 {"special_input":"...", "flawed_idea":"...", "line_to_look_at":"..."}
 
-Each value is plain text, one to three sentences, at most 1200 characters. No markdown fences and no code blocks.
+Each value is plain prose, one to three sentences, at most 1200 characters. Do not use backticks, code blocks, code-like lines or equals signs anywhere.
 
 special_input:
 - Explain what is special or easy to miss about this exact failing input.
@@ -309,17 +309,32 @@ flawed_idea:
 
 line_to_look_at:
 - Name the 1-based line number from the numbered solution.
-- Quote only that existing line (do not rewrite it) and say in one sentence what to trace.
+- Say in one sentence what to trace. Do not quote the line, because code-like text is rejected.
 
 Hard rules:
 - NEVER provide corrected code, a corrected line, pseudo-code for the fix, or a complete solution.
+- No lines beginning with def, return, for, while or if. No backticks and no equals signs.
 - Do not tell the student what to change the line into. Point at the issue; the student must find the fix.
 - The expected output came from an AI-generated brute force. If it seems suspicious, say to re-check the samples, but do not invent a different answer.
 - Be concrete, calm and encouraging. Do not pad with generic advice.
 
 Return only the JSON object: no markdown fences, no text before or after.`;
 
-function buildHintsMessages({ problem, samples, solution, failing }) {
+/** Used when two model attempts still fail deterministic hint validation. */
+export const GENERIC_HINTS = {
+  special_input:
+    'The failing input is small, so inspect each value and compare it with the problem statement. Look for the earliest value that behaves differently from the samples.',
+  flawed_idea:
+    'The solution probably relies on an assumption that holds for the samples but not for this case. Trace the program on the failing input without changing it.',
+  line_to_look_at:
+    'Line 1 is a good place to begin. Follow how the input is read, then step through each line until the output is produced.',
+};
+
+function buildHintsMessages({ problem, samples, solution, failing, feedback = '' }) {
+  const feedbackText = feedback
+    ? `\n\n--- VALIDATION FEEDBACK ---\n${feedback}\nReturn a fresh valid JSON object.`
+    : '';
+
   return [
     { role: 'system', content: HINTS_SYSTEM },
     {
@@ -344,7 +359,7 @@ ${failing.actual || '(empty output)'}
 Error:
 ${failing.error || '(none)'}
 
-The expected output comes from an AI-generated reference that was checked against the samples, but it can still be wrong.
+The expected output comes from an AI-generated reference that was checked against the samples, but it can still be wrong.${feedbackText}
 
 Return the JSON object now.`,
     },
@@ -376,18 +391,29 @@ async function handleHints(body, res) {
   const samples = parseSamples(body.samples);
   const failing = parseFailing(body.failing);
 
-  const { content, finishReason } = await callModel({
+  const first = await callModel({
     messages: buildHintsMessages({ problem, samples, solution, failing }),
     maxTokens: 2000,
   });
+  let parsed = parseHints(first.content);
 
-  const parsed = parseHints(content);
   if (!parsed.ok) {
-    const suffix = finishReason === 'length' ? ' The response was cut off for length.' : '';
-    throw new HttpError(
-      502,
-      `The model did not return valid hints JSON. ${parsed.errors.join(' ')}${suffix}`,
-    );
+    const detail = parsed.errors.join(' ');
+    const second = await callModel({
+      messages: buildHintsMessages({
+        problem,
+        samples,
+        solution,
+        failing,
+        feedback: `The previous hint response failed deterministic validation: ${detail} Use plain prose only. No backticks, no code-like lines and no equals signs.`,
+      }),
+      maxTokens: 2000,
+    });
+    parsed = parseHints(second.content);
+  }
+
+  if (!parsed.ok) {
+    return sendJson(res, 200, { hints: GENERIC_HINTS, fallback: true });
   }
 
   return sendJson(res, 200, { hints: parsed.value });

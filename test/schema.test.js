@@ -17,7 +17,7 @@ const VALID_HINTS = {
   special_input: 'The input is a single uppercase A, but the vowel check only looks for lowercase letters.',
   flawed_idea:
     'The code assumes every vowel is lowercase. It never normalizes the input before comparing characters.',
-  line_to_look_at: 'Line 2: `print(sum(1 for ch in s if ch in "aeiou"))` — trace which characters ch can take.',
+  line_to_look_at: 'Line 2: the sum print statement — trace which characters ch can take.',
 };
 
 test('extractJsonObject parses plain JSON', () => {
@@ -131,7 +131,22 @@ test('validateHints rejects markdown code blocks', () => {
     line_to_look_at: '```python\nprint(sum(...))\n```',
   });
   assert.equal(result.ok, false);
-  assert.match(result.errors.join(' '), /plain text/);
+  assert.match(result.errors.join(' '), /backticks/);
+});
+
+test('validateHints rejects code-like lines and assignments', () => {
+  const injections = [
+    { field: 'special_input', value: 'Try `x` in the failing case.' },
+    { field: 'flawed_idea', value: 'def solve():\n    return 1' },
+    { field: 'line_to_look_at', value: 'for i in range(3):\n    print(i)' },
+    { field: 'special_input', value: 'Set x = 1 before continuing.' },
+    { field: 'flawed_idea', value: 'return corrected_code' },
+  ];
+
+  for (const { field, value } of injections) {
+    const result = validateHints({ ...VALID_HINTS, [field]: value });
+    assert.equal(result.ok, false, value);
+  }
 });
 
 test('parseHints parses fenced JSON and rejects non-objects', () => {

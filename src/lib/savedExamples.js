@@ -52,11 +52,11 @@ export const SAVED_EXAMPLES = [
     },
     hints: {
       special_input:
-        'The smallest failing case has one element, k = 0, and that element is 0. The empty prefix already has sum 0, so this input tests both the starting prefix and the single element.',
+        'The smallest failing case has one element, a zero target sum, and that element is zero. The empty prefix already has sum zero, so this input tests both the starting prefix and the single element.',
       flawed_idea:
         'The code records the current prefix as if it were an earlier prefix before it asks how many matching earlier prefixes exist. On this input, one valid subarray is counted twice.',
       line_to_look_at:
-        'Line 10: `    seen[prefix] = seen.get(prefix, 0) + 1` — trace what the next line can see at that moment.',
+        'Line 10: the line that records the current prefix — trace what the next line can see at that moment.',
     },
   },
   {
@@ -101,7 +101,7 @@ export const SAVED_EXAMPLES = [
       special_input:
         'No failing input was found for this saved example, so there is no counterexample to explain. The saved reference and the student solution agreed on every generated case.',
       flawed_idea:
-        'No flawed idea was exposed by these tests. If a later run finds a failing case, re-check that case against the problem statement before changing any line.',
+        'No flawed idea was exposed by these tests. A later failing case should be re-checked against the problem statement before changing any line.',
       line_to_look_at:
         'No line is implicated by this run. Revisit the numbered solution only if a failing case is found.',
     },
@@ -155,7 +155,7 @@ export const SAVED_EXAMPLES = [
       flawed_idea:
         'The code moves the left edge to the old position of the repeated character. That position still includes the earlier occurrence, so the measured window is one character too long.',
       line_to_look_at:
-        'Line 7: `        start = last[ch]` — trace whether the repeated character itself is still inside the window being measured.',
+        'Line 7: the line that moves the left edge — trace whether the repeated character itself is still inside the window being measured.',
     },
   },
 ];

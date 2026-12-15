@@ -136,6 +136,9 @@ export function parseAnalysis(text) {
 
 export const HINT_FIELDS = ['special_input', 'flawed_idea', 'line_to_look_at'];
 
+export const HINT_CODE_LINE = /^\s*(?:def|return|for|while|if)\b/im;
+export const HINT_ASSIGNMENT = /=/;
+
 export function validateHints(value) {
   if (!isPlainObject(value)) {
     return { ok: false, errors: ['Expected a JSON object.'] };
@@ -154,8 +157,18 @@ export function validateHints(value) {
       errors.push(`${field} is longer than ${LIMITS.hint} characters.`);
       continue;
     }
-    if (text.includes('```')) {
-      errors.push(`${field} must be plain text, not a markdown code block.`);
+    if (text.includes('`')) {
+      errors.push(`${field} must be plain prose without backticks.`);
+      continue;
+    }
+    if (HINT_CODE_LINE.test(text)) {
+      errors.push(
+        `${field} must not contain a line starting with def, return, for, while or if.`,
+      );
+      continue;
+    }
+    if (HINT_ASSIGNMENT.test(text)) {
+      errors.push(`${field} must not contain assignment-like symbols.`);
       continue;
     }
     hints[field] = text.trim();
