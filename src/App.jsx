@@ -4,7 +4,12 @@ import DevHarness from './dev/DevHarness.jsx';
 import InputPane from './components/InputPane.jsx';
 import ResultsPane from './components/ResultsPane.jsx';
 import { PyRunner } from './lib/runner.js';
-import { AI_BUSY_MESSAGE, AI_TIMEOUT_MESSAGE, requestHints } from './lib/api.js';
+import {
+  AI_BUSY_MESSAGE,
+  AI_TIMEOUT_MESSAGE,
+  AI_UNAVAILABLE_MESSAGE,
+  requestHints,
+} from './lib/api.js';
 import { SAVED_EXAMPLES } from './lib/savedExamples.js';
 import {
   describeContradictions,
@@ -33,6 +38,10 @@ function isTimeoutError(error) {
   );
 }
 
+function isUnavailableError(error) {
+  return error?.code === 'AI_UNAVAILABLE' || error?.message === AI_UNAVAILABLE_MESSAGE;
+}
+
 function retryableRequestError(error) {
   return isBusyError(error) || isTimeoutError(error);
 }
@@ -40,6 +49,7 @@ function retryableRequestError(error) {
 function requestErrorMessage(error, fallback) {
   if (isBusyError(error)) return AI_BUSY_MESSAGE;
   if (isTimeoutError(error)) return AI_TIMEOUT_MESSAGE;
+  if (isUnavailableError(error)) return AI_UNAVAILABLE_MESSAGE;
   return error?.message || fallback;
 }
 

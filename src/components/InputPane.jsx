@@ -35,7 +35,7 @@ function CodeEditor({ value, onChange, disabled, suspectLine }) {
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
         onScroll={handleScroll}
-        placeholder={'import sys\n\ndef main():\n    ...\n\nmain()'}
+        placeholder={'n = int(input())\nanswer = 0\nfor i in range(n):\n    ...\nprint(answer)'}
         spellCheck={false}
         aria-label="Your Python solution"
       />
@@ -100,6 +100,10 @@ export default function InputPane({
           </button>
         ))}
       </div>
+
+      <p className="section-note">
+        Pasting your own problem needs the AI service. Saved examples work without it.
+      </p>
 
       <label className="field">
         <span>Problem statement</span>

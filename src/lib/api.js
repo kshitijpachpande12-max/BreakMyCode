@@ -2,14 +2,29 @@ import { validateAnalysis, validateHints } from '../../shared/schema.js';
 
 export const AI_BUSY_MESSAGE = 'AI is busy, retry in a minute.';
 export const AI_TIMEOUT_MESSAGE = 'The AI took too long to respond. Please retry.';
+export const AI_UNAVAILABLE_MESSAGE =
+  'The AI service is unavailable. Pasted problems need it; saved examples still work. Try again later.';
+
+function unavailableError(status) {
+  const error = new Error(AI_UNAVAILABLE_MESSAGE);
+  error.code = 'AI_UNAVAILABLE';
+  error.status = status;
+  return error;
+}
 
 async function postJson(path, payload, signal) {
-  const response = await fetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    signal,
-  });
+  let response;
+  try {
+    response = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    });
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error;
+    throw unavailableError(0);
+  }
 
   let data = null;
   try {
@@ -31,6 +46,9 @@ async function postJson(path, payload, signal) {
   }
 
   if (!response.ok) {
+    if (response.status === 404 || response.status >= 500) {
+      throw unavailableError(response.status);
+    }
     throw new Error(data?.error || `Request failed with HTTP ${response.status}.`);
   }
   return data;
