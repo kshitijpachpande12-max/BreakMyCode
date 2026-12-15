@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { underlineTarget } from '../lib/underline.js';
 
 const MAX_SAMPLES = 3;
 const LINE_HEIGHT = 24;
@@ -6,27 +7,54 @@ const CODE_TOP_PADDING = 10;
 
 function CodeEditor({ value, onChange, disabled, suspectLine }) {
   const gutterRef = useRef(null);
+  const textareaRef = useRef(null);
+  const editorRef = useRef(null);
   const [scrollTop, setScrollTop] = useState(0);
-  const lineCount = value.split('\n').length;
-  const underlineLine =
-    Number.isInteger(suspectLine) && suspectLine > 0 && suspectLine <= lineCount
-      ? suspectLine
-      : null;
+  const [scrollLeft, setScrollLeft] = useState(0);
+  const [underlineWidth, setUnderlineWidth] = useState(0);
+  const lines = value.split('\n');
+  const lineCount = lines.length;
+  const target = underlineTarget(lines, suspectLine);
+
+  useLayoutEffect(() => {
+    if (!target) {
+      setUnderlineWidth(0);
+      return;
+    }
+
+    const textarea = textareaRef.current;
+    const editor = editorRef.current;
+    if (!textarea || !editor) return;
+
+    const style = getComputedStyle(textarea);
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    if (!context) return;
+
+    context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const editorStyle = getComputedStyle(editor);
+    const gutter = parseFloat(editorStyle.getPropertyValue('--gutter')) * 16 || 48;
+    const maxWidth = Math.max(0, editor.clientWidth - gutter - 28);
+    const measured = Math.ceil(context.measureText(target.text).width) + 14;
+    setUnderlineWidth(Math.min(maxWidth, Math.max(24, measured)));
+  }, [target?.line, target?.text, value]);
 
   function handleScroll(event) {
     const top = event.currentTarget.scrollTop;
     setScrollTop(top);
+    setScrollLeft(event.currentTarget.scrollLeft);
     if (gutterRef.current) gutterRef.current.scrollTop = top;
   }
 
   return (
-    <div className="code-editor">
+    <div className="code-editor" ref={editorRef}>
       <div className="line-gutter" ref={gutterRef} aria-hidden="true">
         {Array.from({ length: lineCount }, (_, index) => (
           <span key={index}>{index + 1}</span>
         ))}
       </div>
       <textarea
+        ref={textareaRef}
         className="code-area"
         rows={12}
         maxLength={20000}
@@ -39,11 +67,13 @@ function CodeEditor({ value, onChange, disabled, suspectLine }) {
         spellCheck={false}
         aria-label="Your Python solution"
       />
-      {underlineLine ? (
+      {target && underlineWidth > 0 ? (
         <svg
           className="pen-underline"
           style={{
-            top: CODE_TOP_PADDING + (underlineLine - 1) * LINE_HEIGHT + 17 - scrollTop,
+            top: CODE_TOP_PADDING + (target.line - 1) * LINE_HEIGHT + 17 - scrollTop,
+            left: `calc(var(--gutter) + 8px - ${scrollLeft}px)`,
+            width: underlineWidth,
           }}
           viewBox="0 0 100 8"
           preserveAspectRatio="none"

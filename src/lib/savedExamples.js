@@ -56,7 +56,7 @@ export const SAVED_EXAMPLES = [
       flawed_idea:
         'The code records the current prefix as if it were an earlier prefix before it asks how many matching earlier prefixes exist. On this input, one valid subarray is counted twice.',
       line_to_look_at:
-        'Line 10: the line that records the current prefix — trace what the next line can see at that moment.',
+        'Line 9: the line that records the current prefix — trace what the next line can see at that moment.',
     },
   },
   {
