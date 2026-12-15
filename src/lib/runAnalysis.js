@@ -65,6 +65,18 @@ export async function verifyBruteOnSamples({ runner, bruteForce, samples }) {
         continue;
       }
 
+      if (result.too_much_output) {
+        mismatches.push({
+          index,
+          pass: passIndex + 1,
+          expected: sample.output,
+          actual: result.stdout,
+          error: 'too much output',
+          reason: 'too much output',
+        });
+        continue;
+      }
+
       if (result.error) {
         mismatches.push({
           index,
@@ -127,7 +139,9 @@ export async function runAnalysis({
   onUpdate = () => {},
   signal,
   requestAnalysis = requestAnalysisApi,
+  savedAnalysis = null,
 }) {
+  const analysisSource = savedAnalysis ? 'saved example' : 'AI-generated';
   const contradictions = findContradictorySamples(samples);
   if (contradictions.length) {
     return {
@@ -136,14 +150,23 @@ export async function runAnalysis({
       message: describeContradictions(contradictions),
       contradictions,
       regenerated: false,
+      analysisSource,
     };
   }
 
-  onUpdate({ message: 'Asking the model for an AI brute force and input generator…' });
-  let analysis = await requestAnalysis({ problem, samples, solution, signal });
+  if (savedAnalysis) {
+    onUpdate({ message: 'Using the saved example reference — no AI request needed.' });
+  } else {
+    onUpdate({ message: 'Asking the model for an AI brute force and input generator…' });
+  }
+  let analysis = savedAnalysis ?? (await requestAnalysis({ problem, samples, solution, signal }));
   let regenerated = false;
 
-  onUpdate({ message: 'Checking the AI brute force against your sample tests…' });
+  onUpdate({
+    message: savedAnalysis
+      ? 'Checking the saved example brute force against your sample tests…'
+      : 'Checking the AI brute force against your sample tests…',
+  });
   let verification = await verifyBruteOnSamples({
     runner,
     bruteForce: analysis.brute_force_python,
@@ -151,6 +174,19 @@ export async function runAnalysis({
   });
 
   if (!verification.ok) {
+    if (savedAnalysis) {
+      return {
+        status: 'error',
+        stage: 'samples',
+        message:
+          'The saved example brute force disagrees with your sample tests, so I stopped rather than test against a reference I cannot trust.',
+        verification,
+        analysis,
+        regenerated: false,
+        analysisSource,
+      };
+    }
+
     regenerated = true;
     onUpdate({
       message:
@@ -177,6 +213,7 @@ export async function runAnalysis({
         verification,
         analysis,
         regenerated: true,
+        analysisSource,
       };
     }
     analysis = regeneratedAnalysis;
@@ -197,6 +234,7 @@ export async function runAnalysis({
         verification,
         analysis,
         regenerated,
+        analysisSource,
       };
     }
   }
@@ -211,5 +249,5 @@ export async function runAnalysis({
     signal,
   });
 
-  return { ...outcome, analysis, verification, regenerated };
+  return { ...outcome, analysis, verification, regenerated, analysisSource };
 }

@@ -94,6 +94,17 @@ export async function findFailingCase({
       };
     }
 
+    if (brute.too_much_output) {
+      return {
+        status: 'error',
+        stage: 'brute-force',
+        error: 'The AI-generated brute force produced too much output on a generated input.',
+        input,
+        completed,
+        total: plan.length,
+      };
+    }
+
     if (brute.error) {
       return {
         status: 'error',
@@ -144,6 +155,22 @@ export async function findFailingCase({
     }
 
     completed += 1;
+
+    if (actual.too_much_output) {
+      return {
+        status: 'failed',
+        reason: 'too much output',
+        input,
+        expected: brute.stdout,
+        actual: actual.stdout,
+        stderr: actual.stderr,
+        error: 'too much output',
+        completed,
+        total: plan.length,
+        skipped,
+        job,
+      };
+    }
 
     if (actual.error) {
       return {

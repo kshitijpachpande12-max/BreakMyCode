@@ -35,9 +35,10 @@ function Progress({ progress, message }) {
 function SampleCheckLine({ outcome }) {
   if (!outcome?.verification?.ok) return null;
   const count = outcome.verification.sampleCount;
+  const referenceLabel = outcome.analysisSource === 'saved example' ? 'Saved example' : 'AI';
   return (
     <p className="small pencil">
-      AI brute force matched {count} sample test{count === 1 ? '' : 's'}, twice each
+      {referenceLabel} brute force matched {count} sample test{count === 1 ? '' : 's'}, twice each
       {outcome.verification.runs
         ? ` (${outcome.verification.runs} runs, second pass reversed)`
         : ''}
@@ -115,11 +116,14 @@ function FailingCase({ outcome }) {
   const skipped = outcome.skipped ?? 0;
   const expectedTokens = tokenize(outcome.expected);
   const actualTokens = tokenize(outcome.actual);
+  const saved = outcome.analysisSource === 'saved example';
+  const referenceLabel = saved ? 'saved example' : 'AI-generated';
 
   return (
     <div className="margin-note note-fail">
       <h3 className="pen-heading">Failing case found</h3>
       <p className="note-reason">{outcome.reason}</p>
+      <p className="small pencil">Reference: {referenceLabel} brute force</p>
 
       <SampleCheckLine outcome={outcome} />
 
@@ -147,7 +151,7 @@ function FailingCase({ outcome }) {
 
       <div className="output-compare">
         <TokenOutput
-          title="Expected · AI brute force"
+          title={`Expected · ${referenceLabel} brute force`}
           tokens={expectedTokens}
           otherTokens={actualTokens}
           emptyLabel="(empty output)"
@@ -162,7 +166,13 @@ function FailingCase({ outcome }) {
 
       {outcome.error ? (
         <div>
-          <h4>{outcome.reason === 'timeout' ? 'Timeout' : 'Runtime error'}</h4>
+          <h4>
+            {outcome.reason === 'timeout'
+              ? 'Timeout'
+              : outcome.reason === 'too much output'
+                ? 'Too much output'
+                : 'Runtime error'}
+          </h4>
           <pre className="error-pre">{outcome.error}</pre>
         </div>
       ) : null}
@@ -176,8 +186,9 @@ function FailingCase({ outcome }) {
       ) : null}
 
       <p className="caveat">
-        The expected output comes from an AI-generated brute force. It is checked against your
-        samples, but it can still be wrong.
+        {saved
+          ? 'This example uses a saved brute force, not a live AI call. It is checked against your samples, but it can still be wrong.'
+          : 'The expected output comes from an AI-generated brute force. It is checked against your samples, but it can still be wrong.'}
       </p>
     </div>
   );
@@ -185,16 +196,19 @@ function FailingCase({ outcome }) {
 
 function NoFailure({ outcome }) {
   const skipped = outcome.skipped ?? 0;
+  const saved = outcome.analysisSource === 'saved example';
 
   if (outcome.status === 'inconclusive') {
     return (
       <div className="margin-note">
         <h3 className="pen-heading">No usable failing case found.</h3>
         <p>
-          Every generated case was skipped because the AI brute force failed or timed out on it.
-          This run is inconclusive; try again or simplify the problem statement.
+          Every generated case was skipped because the {saved ? 'saved' : 'AI'} brute force failed
+          or timed out on it. This run is inconclusive; try again or simplify the problem statement.
         </p>
-        <p className="caveat">The brute force is AI-generated and can be wrong.</p>
+        <p className="caveat">
+          The brute force is {saved ? 'saved for this example' : 'AI-generated'} and can be wrong.
+        </p>
       </div>
     );
   }
@@ -208,7 +222,8 @@ function NoFailure({ outcome }) {
       </p>
       <p className="caveat">
         This does not mean your solution is correct. It only means this run did not find a
-        counterexample, and the AI brute force can be wrong.
+        counterexample. The brute force is {saved ? 'saved for this example' : 'AI-generated'} and
+        can be wrong.
       </p>
     </div>
   );
@@ -217,7 +232,10 @@ function NoFailure({ outcome }) {
 function OutcomeError({ outcome }) {
   return (
     <div className="margin-note note-error">
-      <h3 className="pen-heading">Could not verify the AI reference.</h3>
+      <h3 className="pen-heading">
+        Could not verify the {outcome.analysisSource === 'saved example' ? 'saved example' : 'AI'}{' '}
+        reference.
+      </h3>
       <p>{outcome.message || outcome.error}</p>
       <p className="small pencil">No verdict was given, so nothing is blamed on your code.</p>
       <SampleCheckLine outcome={{ ...outcome, regenerated: outcome.regenerated }} />
@@ -233,14 +251,15 @@ const HINT_ITEMS = [
 ];
 
 function Hints({ hintState, onReveal }) {
-  const { status, hints, revealed, error } = hintState;
+  const { status, hints, revealed, error, retryable, analysisSource } = hintState;
+  const saved = analysisSource === 'saved example';
   const loading = status === 'loading';
   const exhausted = revealed >= HINT_ITEMS.length;
 
   let buttonLabel = `Reveal hint ${revealed + 1} of ${HINT_ITEMS.length}`;
   if (loading) buttonLabel = 'Preparing hints…';
   else if (exhausted) buttonLabel = 'All hints revealed';
-  else if (status === 'error') buttonLabel = 'Try hints again';
+  else if (status === 'error') buttonLabel = retryable ? 'Retry hints now' : 'Try hints again';
 
   return (
     <section className="hints" aria-labelledby="hints-heading">
@@ -252,7 +271,10 @@ function Hints({ hintState, onReveal }) {
           {revealed} of {HINT_ITEMS.length} revealed
         </span>
       </div>
-      <p className="small pencil">Revealed one at a time. No corrected code.</p>
+      <p className="small pencil">
+        Revealed one at a time. No corrected code.
+        {saved ? ' Saved for this example — no AI call.' : ''}
+      </p>
 
       {loading ? <p className="small pencil">Writing the hints in the margin…</p> : null}
 
@@ -286,21 +308,24 @@ function Hints({ hintState, onReveal }) {
       </div>
 
       <p className="caveat">
-        Hints are AI-generated and can miss the real issue. They deliberately stop before the fix.
+        Hints are {saved ? 'saved for this example' : 'AI-generated'} and can miss the real issue.
+        They deliberately stop before the fix.
       </p>
     </section>
   );
 }
 
-export default function ResultsPane({ state, hintState, onRevealHint }) {
-  const { status, message, progress, outcome, error } = state;
+export default function ResultsPane({ state, hintState, onRevealHint, onRetry }) {
+  const { status, message, progress, outcome, error, retryable } = state;
+  const referenceLabel =
+    outcome?.analysisSource === 'saved example' ? 'Saved example' : 'AI-generated';
 
   return (
     <aside className="margin-notes" aria-labelledby="results-heading">
       <div className="notes-head">
         <span className="section-number">03</span>
         <h2 id="results-heading">Red pen notes</h2>
-        <p className="small pencil">AI reference · can be wrong</p>
+        <p className="small pencil">{referenceLabel} brute force · can be wrong</p>
       </div>
 
       {status === 'idle' ? (
@@ -318,7 +343,13 @@ export default function ResultsPane({ state, hintState, onRevealHint }) {
         <div className="margin-note note-error">
           <h3 className="pen-heading">That run didn’t finish.</h3>
           <p>{error}</p>
-          <p className="small pencil">Try again in a moment — the AI provider can be slow.</p>
+          {retryable ? (
+            <button type="button" className="main-button retry-button" onClick={onRetry}>
+              Retry now
+            </button>
+          ) : (
+            <p className="small pencil">Try again in a moment — the AI provider can be slow.</p>
+          )}
         </div>
       ) : null}
 

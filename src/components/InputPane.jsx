@@ -63,6 +63,7 @@ export default function InputPane({
   running,
   formError,
   examples,
+  savedExample,
   suspectLine,
   onLoadExample,
   onProblemChange,
@@ -83,17 +84,19 @@ export default function InputPane({
         </div>
       </div>
 
-      <div className="examples" aria-label="Buggy examples">
-        <span className="examples-label">Or start with a sample answer (two have bugs):</span>
+      <div className="examples" aria-label="Saved examples">
+        <span className="examples-label">Or start with a saved example (two have bugs):</span>
         {examples.map((example) => (
           <button
             type="button"
-            key={example.label}
-            className="text-button"
+            key={example.id || example.label}
+            className={`text-button example-chip${savedExample?.id === example.id ? ' selected' : ''}`}
             onClick={() => onLoadExample(example)}
             disabled={running}
+            aria-pressed={savedExample?.id === example.id}
           >
-            {example.label}
+            <span>{example.label}</span>
+            <span className="example-badge">saved example</span>
           </button>
         ))}
       </div>

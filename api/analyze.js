@@ -17,6 +17,59 @@ function sendJson(res, status, payload) {
   res.end(JSON.stringify(payload));
 }
 
+const AI_BUSY_MESSAGE = 'AI is busy, retry in a minute.';
+
+/**
+ * Best-effort in-memory limiter. Serverless instances are short-lived, so this
+ * is not a global guarantee; it only smooths bursts reaching one instance.
+ */
+export function createIpRateLimiter({ limit = 10, windowMs = 60000, maxKeys = 5000 } = {}) {
+  const buckets = new Map();
+
+  return function check(ip, now = Date.now()) {
+    const key = String(ip || 'unknown');
+
+    for (const [entryKey, bucket] of buckets) {
+      if (now >= bucket.resetAt) buckets.delete(entryKey);
+    }
+
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { count: 0, resetAt: now + windowMs };
+      buckets.set(key, bucket);
+    } else if (now >= bucket.resetAt) {
+      bucket.count = 0;
+      bucket.resetAt = now + windowMs;
+    }
+
+    bucket.count += 1;
+    if (buckets.size > maxKeys) {
+      const oldest = buckets.keys().next().value;
+      if (oldest !== key) buckets.delete(oldest);
+    }
+
+    return {
+      allowed: bucket.count <= limit,
+      remaining: Math.max(0, limit - bucket.count),
+      retryAfterSeconds: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)),
+    };
+  };
+}
+
+const rateLimiter = createIpRateLimiter();
+
+function requestIp(req) {
+  const forwarded = req.headers?.['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim();
+  }
+  return (
+    req.headers?.['x-real-ip'] ||
+    req.socket?.remoteAddress ||
+    'unknown'
+  );
+}
+
 function requireString(body, name, { max, allowBlank = false }) {
   const value = body[name];
   if (typeof value !== 'string') {
@@ -92,10 +145,6 @@ async function callModel({ messages, maxTokens = 4000 }) {
   // serverless function's 60s budget.
   const deadline = Date.now() + 55000;
 
-  function sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-  }
-
   async function post(useJsonMode) {
     const remaining = deadline - Date.now();
     if (remaining < 1500) {
@@ -134,26 +183,14 @@ async function callModel({ messages, maxTokens = 4000 }) {
     }
   }
 
-  async function postWithTransientRetry(useJsonMode) {
-    const response = await post(useJsonMode);
-    // Provider overload is common and usually short-lived. One quick retry,
-    // but only when there is enough time left in the request budget.
-    const overloaded = response.status === 502 || response.status === 503 || response.status === 504;
-    if (overloaded && deadline - Date.now() > 8000) {
-      await sleep(1200);
-      return post(useJsonMode);
-    }
-    return response;
-  }
-
-  let response = await postWithTransientRetry(true);
+  let response = await post(true);
   let firstFailureDetail = '';
 
   if (!response.ok && (response.status === 400 || response.status === 422)) {
-    // Some OpenAI-compatible providers reject response_format. Retry once
+    // Some OpenAI-compatible providers reject response_format. Fall back once
     // without it and rely on prompt instructions + JSON extraction.
     firstFailureDetail = trimProviderDetail(await response.text());
-    response = await postWithTransientRetry(false);
+    response = await post(false);
   }
 
   if (!response.ok) {
@@ -162,7 +199,7 @@ async function callModel({ messages, maxTokens = 4000 }) {
       throw new HttpError(502, 'The model provider rejected the API key.');
     }
     if (response.status === 429) {
-      throw new HttpError(429, 'The model provider is rate-limiting requests. Try again in a moment.');
+      throw new HttpError(429, AI_BUSY_MESSAGE);
     }
     throw new HttpError(502, `The model provider returned HTTP ${response.status}. ${detail}`);
   }
@@ -383,6 +420,12 @@ export default async function handler(req, res) {
     return sendJson(res, 405, { error: 'Use POST for this endpoint.' });
   }
 
+  const decision = rateLimiter(requestIp(req));
+  if (!decision.allowed) {
+    res.setHeader('Retry-After', String(decision.retryAfterSeconds));
+    return sendJson(res, 429, { error: AI_BUSY_MESSAGE });
+  }
+
   try {
     let body = req.body;
     if (typeof body === 'string') {
@@ -409,6 +452,7 @@ export default async function handler(req, res) {
     throw new HttpError(400, `Unknown mode: ${mode}`);
   } catch (error) {
     if (error instanceof HttpError) {
+      if (error.status === 429) res.setHeader('Retry-After', '60');
       return sendJson(res, error.status, { error: error.message });
     }
     console.error('[api/analyze] unexpected error', error);

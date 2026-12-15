@@ -1,6 +1,8 @@
 import { validateAnalysis, validateHints } from '../../shared/schema.js';
 
-async function postJson(path, payload, signal, attempt = 0) {
+export const AI_BUSY_MESSAGE = 'AI is busy, retry in a minute.';
+
+async function postJson(path, payload, signal) {
   const response = await fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -15,11 +17,10 @@ async function postJson(path, payload, signal, attempt = 0) {
     // Keep data null; the status check below produces a useful message.
   }
 
-  if (response.status === 504 && attempt === 0 && !signal?.aborted) {
-    // Gemini can occasionally reason past the serverless time budget. Give
-    // the user one fresh request rather than failing the whole run.
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    return postJson(path, payload, signal, 1);
+  if (response.status === 429) {
+    const error = new Error(AI_BUSY_MESSAGE);
+    error.status = 429;
+    throw error;
   }
 
   if (!response.ok) {

@@ -132,3 +132,41 @@ test('runAnalysis stops before calling the model for contradictory samples', asy
   assert.equal(result.status, 'error');
   assert.match(result.message, /contradict each other/);
 });
+
+test('saved analysis skips the model but still verifies samples and runs generated cases', async () => {
+  const seen = [];
+  const runner = {
+    async run(code, input) {
+      seen.push(input);
+      return { stdout: '2\n', stderr: '', error: null };
+    },
+    async generate() {
+      return { input: '1\n' };
+    },
+  };
+
+  let modelCalls = 0;
+  const result = await runAnalysis({
+    problem: 'Read x and print x + 1.',
+    samples: [{ input: '1\n', output: '2\n' }],
+    solution: 'print(int(input()) + 1)',
+    runner,
+    savedAnalysis: {
+      brute_force_python: 'print(int(input()) + 1)',
+      generator_python: 'def gen(seed, size):\n    return "1\\n"',
+      reasoning_summary: '',
+    },
+    requestAnalysis: async () => {
+      modelCalls += 1;
+      throw new Error('should not call the model');
+    },
+  });
+
+  assert.equal(modelCalls, 0);
+  assert.equal(result.analysisSource, 'saved example');
+  assert.equal(result.status, 'no-failure');
+  assert.equal(result.verification.runs, 2);
+  assert.equal(result.completed, 200);
+  assert.equal(seen.length, 402);
+  assert.deepEqual(seen.slice(0, 2), ['1\n', '1\n']);
+});

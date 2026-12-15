@@ -189,6 +189,33 @@ a:focus-visible {
   cursor: not-allowed;
 }
 
+.example-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.example-badge {
+  border: 1px solid var(--grid);
+  padding: 0 0.25rem;
+  color: var(--pencil);
+  font-family: var(--code-font);
+  font-size: 0.62rem;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.example-chip.selected,
+.example-chip.selected .example-badge {
+  color: var(--red);
+  border-color: var(--red);
+}
+
+.retry-button {
+  margin-top: 0.6rem;
+}
+
 .remove-sample {
   color: var(--red);
   border-bottom-color: var(--red);

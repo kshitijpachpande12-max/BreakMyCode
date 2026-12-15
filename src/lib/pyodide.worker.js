@@ -6,6 +6,33 @@ const PYODIDE_BASE = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/
 const PY_SETUP = `
 import builtins, io, json, os, random, sys, traceback
 
+_MAX_CAPTURED_OUTPUT = 100 * 1024
+
+class _BmcCapture(io.StringIO):
+    """StringIO sharing one 100 KB budget across stdout and stderr."""
+    def __init__(self, budget):
+        super().__init__()
+        self.budget = budget
+
+    @property
+    def truncated(self):
+        return self.budget["truncated"]
+
+    def write(self, text):
+        text = str(text)
+        budget = self.budget
+        if budget["truncated"]:
+            return len(text)
+        room = max(_MAX_CAPTURED_OUTPUT - budget["used"], 0)
+        if len(text) > room:
+            super().write(text[:room])
+            budget["used"] += room
+            budget["truncated"] = True
+        else:
+            super().write(text)
+            budget["used"] += len(text)
+        return len(text)
+
 _ORIG_STDIN = sys.stdin
 _ORIG_STDOUT = sys.stdout
 _ORIG_STDERR = sys.stderr
@@ -78,8 +105,9 @@ def _bmc_run_case(code, input_text):
     """Exec one solution in a fresh __main__ namespace with captured stdio."""
     _bmc_reset_state()
     sys.stdin = io.StringIO(input_text)
-    out = io.StringIO()
-    err = io.StringIO()
+    budget = {"used": 0, "truncated": False}
+    out = _BmcCapture(budget)
+    err = _BmcCapture(budget)
     sys.stdout = out
     sys.stderr = err
     error = None
@@ -95,10 +123,14 @@ def _bmc_run_case(code, input_text):
         sys.stdin = _ORIG_STDIN
         sys.stdout = _ORIG_STDOUT
         sys.stderr = _ORIG_STDERR
+    too_much_output = budget["truncated"]
+    if too_much_output:
+        error = "too much output" if not error else error + "; too much output"
     return json.dumps({
         "stdout": out.getvalue(),
         "stderr": err.getvalue(),
         "error": error,
+        "too_much_output": too_much_output,
     })
 
 
@@ -114,7 +146,7 @@ def _bmc_generate(generator_code, seed, size):
     if not isinstance(value, str):
         raise ValueError("gen(seed, size) must return a string, got " + type(value).__name__)
     if len(value) > 100000:
-        raise ValueError("gen(seed, size) returned more than 100000 characters")
+        raise ValueError("gen(seed, size) produced too much output (over 100000 characters)")
     return value
 `;
 

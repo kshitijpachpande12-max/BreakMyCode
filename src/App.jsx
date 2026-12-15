@@ -3,7 +3,8 @@ import DevHarness from './dev/DevHarness.jsx';
 import InputPane from './components/InputPane.jsx';
 import ResultsPane from './components/ResultsPane.jsx';
 import { PyRunner } from './lib/runner.js';
-import { requestHints } from './lib/api.js';
+import { AI_BUSY_MESSAGE, requestHints } from './lib/api.js';
+import { SAVED_EXAMPLES } from './lib/savedExamples.js';
 import {
   describeContradictions,
   findContradictorySamples,
@@ -19,12 +20,17 @@ function suspectLineFromHints(hintState) {
   return match ? Number(match[1]) : null;
 }
 
+function isBusyError(error) {
+  return error?.status === 429 || error?.message === AI_BUSY_MESSAGE;
+}
+
 const IDLE_RUN = {
   status: 'idle',
   message: '',
   progress: null,
   outcome: null,
   error: '',
+  retryable: false,
 };
 
 const IDLE_HINTS = {
@@ -32,72 +38,9 @@ const IDLE_HINTS = {
   hints: null,
   revealed: 0,
   error: '',
+  retryable: false,
+  analysisSource: 'AI-generated',
 };
-
-const EXAMPLES = [
-  {
-    label: 'Subarray sum · bug',
-    problem:
-      'The first line contains two integers n and k (1 <= n <= 100000, -100000 <= k <= 100000). The second line contains n integers a_i (-1000 <= a_i <= 1000). Print how many contiguous subarrays have sum exactly k. Duplicates and negative values are allowed, and k may be zero.',
-    solution: `import sys
-data = list(map(int, sys.stdin.read().split()))
-n, k = data[0], data[1]
-a = data[2:2 + n]
-prefix = 0
-seen = {0: 1}
-answer = 0
-for value in a:
-    prefix += value
-    seen[prefix] = seen.get(prefix, 0) + 1
-    answer += seen.get(prefix - k, 0)
-print(answer)
-`,
-    samples: [
-      { input: '5 3\n1 2 3 0 1\n', output: '3\n' },
-      { input: '4 -2\n-1 -1 2 -2\n', output: '3\n' },
-    ],
-  },
-  {
-    label: 'Inversions · correct',
-    problem:
-      'The first line contains an integer n (1 <= n <= 100000). The second line contains n integers a_i (-10^9 <= a_i <= 10^9). Print the number of pairs (i, j) with i < j and a_i > a_j. Equal values do not count.',
-    solution: `import sys
-data = list(map(int, sys.stdin.read().split()))
-n = data[0]
-a = data[1:1 + n]
-answer = 0
-for i in range(n):
-    for j in range(i + 1, n):
-        if a[i] > a[j]:
-            answer += 1
-print(answer)
-`,
-    samples: [
-      { input: '5\n2 4 1 3 5\n', output: '3\n' },
-      { input: '4\n3 3 1 2\n', output: '4\n' },
-    ],
-  },
-  {
-    label: 'Distinct substring · bug',
-    problem:
-      'Read one line containing only lowercase letters a, b or c. Its length is between 1 and 100000. Print the length of the longest contiguous substring in which every character appears at most once.',
-    solution: `s = input().strip()
-last = {}
-start = 0
-best = 0
-for i, ch in enumerate(s):
-    if ch in last and last[ch] >= start:
-        start = last[ch]
-    last[ch] = i
-    best = max(best, i - start + 1)
-print(best)
-`,
-    samples: [
-      { input: 'abc\n', output: '3\n' },
-      { input: 'cba\n', output: '3\n' },
-    ],
-  },
-];
 
 function validateForm({ problem, solution, samples }) {
   if (!problem.trim()) return 'Paste the problem statement first.';
@@ -123,6 +66,7 @@ export default function App() {
   const [problem, setProblem] = useState('');
   const [solution, setSolution] = useState('');
   const [samples, setSamples] = useState([{ input: '', output: '' }]);
+  const [savedExample, setSavedExample] = useState(null);
   const [formError, setFormError] = useState('');
   const [runState, setRunState] = useState(IDLE_RUN);
   const [hintState, setHintState] = useState(IDLE_HINTS);
@@ -152,7 +96,18 @@ export default function App() {
     setHintState(IDLE_HINTS);
   }
 
+  function editProblem(value) {
+    setSavedExample(null);
+    setProblem(value);
+  }
+
+  function editSolution(value) {
+    setSavedExample(null);
+    setSolution(value);
+  }
+
   function changeSample(index, field, value) {
+    setSavedExample(null);
     setSamples((current) =>
       current.map((sample, sampleIndex) =>
         sampleIndex === index ? { ...sample, [field]: value } : sample,
@@ -161,12 +116,14 @@ export default function App() {
   }
 
   function addSample() {
+    setSavedExample(null);
     setSamples((current) =>
       current.length >= MAX_SAMPLES ? current : [...current, { input: '', output: '' }],
     );
   }
 
   function removeSample(index) {
+    setSavedExample(null);
     setSamples((current) =>
       current.length <= 1 ? current : current.filter((_, sampleIndex) => sampleIndex !== index),
     );
@@ -176,6 +133,7 @@ export default function App() {
     setProblem(example.problem);
     setSolution(example.solution);
     setSamples(example.samples.map((sample) => ({ ...sample })));
+    setSavedExample(example);
     setFormError('');
     runContextRef.current = null;
     resetHints();
@@ -212,6 +170,7 @@ export default function App() {
       progress: null,
       outcome: null,
       error: '',
+      retryable: false,
     });
 
     try {
@@ -223,6 +182,7 @@ export default function App() {
         samples: activeSamples,
         solution,
         runner,
+        savedAnalysis: savedExample?.analysis ?? null,
         signal: controller.signal,
         onUpdate: (update) => {
           if (cancelledRef.current) return;
@@ -241,15 +201,18 @@ export default function App() {
         progress: null,
         outcome,
         error: '',
+        retryable: false,
       });
     } catch (error) {
       if (cancelledRef.current || error?.name === 'AbortError') return;
+      const busy = isBusyError(error);
       setRunState({
         status: 'error',
         message: '',
         progress: null,
         outcome: null,
-        error: error?.message || 'Something went wrong.',
+        error: busy ? AI_BUSY_MESSAGE : error?.message || 'Something went wrong.',
+        retryable: busy,
       });
     } finally {
       runningRef.current = false;
@@ -273,11 +236,30 @@ export default function App() {
     const context = runContextRef.current;
     if (!context) return;
 
+    if (savedExample?.hints) {
+      setHintState({
+        status: 'ready',
+        hints: savedExample.hints,
+        revealed: 1,
+        error: '',
+        retryable: false,
+        analysisSource: 'saved example',
+      });
+      return;
+    }
+
     const controller = new AbortController();
     hintsAbortRef.current?.abort();
     hintsAbortRef.current = controller;
     hintsLoadingRef.current = true;
-    setHintState({ status: 'loading', hints: null, revealed: 0, error: '' });
+    setHintState({
+      status: 'loading',
+      hints: null,
+      revealed: 0,
+      error: '',
+      retryable: false,
+      analysisSource: 'AI-generated',
+    });
 
     try {
       const hints = await requestHints({
@@ -286,14 +268,24 @@ export default function App() {
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
-      setHintState({ status: 'ready', hints, revealed: 1, error: '' });
+      setHintState({
+        status: 'ready',
+        hints,
+        revealed: 1,
+        error: '',
+        retryable: false,
+        analysisSource: 'AI-generated',
+      });
     } catch (error) {
       if (controller.signal.aborted || error?.name === 'AbortError') return;
+      const busy = isBusyError(error);
       setHintState({
         status: 'error',
         hints: null,
         revealed: 0,
-        error: error?.message || 'Could not load hints.',
+        error: busy ? AI_BUSY_MESSAGE : error?.message || 'Could not load hints.',
+        retryable: busy,
+        analysisSource: 'AI-generated',
       });
     } finally {
       hintsLoadingRef.current = false;
@@ -340,11 +332,12 @@ export default function App() {
           samples={samples}
           running={running}
           formError={formError}
-          examples={EXAMPLES}
+          examples={SAVED_EXAMPLES}
+          savedExample={savedExample}
           suspectLine={suspectLine}
           onLoadExample={loadExample}
-          onProblemChange={setProblem}
-          onSolutionChange={setSolution}
+          onProblemChange={editProblem}
+          onSolutionChange={editSolution}
           onSampleChange={changeSample}
           onAddSample={addSample}
           onRemoveSample={removeSample}
@@ -355,6 +348,7 @@ export default function App() {
           state={runState}
           hintState={hintState}
           onRevealHint={handleRevealHint}
+          onRetry={handleRun}
         />
       </main>
     </div>
