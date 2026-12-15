@@ -228,8 +228,9 @@ brute_force_python:
 - A complete Python 3 program that reads stdin in the exact format described by the problem and prints exactly one correct answer.
 - It is used as a judge, so it must be correct, not clever or fast. Prefer the simplest exhaustive or direct approach.
 - Handle all valid cases in the problem constraints: duplicates, negative numbers, zero, all-equal values, one element, empty strings/arrays where allowed, uppercase/lowercase, etc.
-- Use only the Python standard library. Never read files, use the network, or print explanations/prompts.
-- Strictly no file I/O, no os/pathlib/subprocess, no sockets/network, no eval/exec/compile/__import__, no import builtins, and no Pyodide/JavaScript access. Stdin and stdout only.
+- Read stdin with input() and write results with print(). Do not use sys.stdin.
+- Blocked in both programs: import js, from js, pyodide, os, sys, subprocess, socket, importlib, __import__, open(.
+- Also no eval/exec/compile, no file I/O, no network access, no import builtins, and no printed explanations or prompts. Stdin and stdout only.
 - Be deterministic: for the same stdin, the program must always print the same output. Do not detect the test harness, sample number, or call count, and do not keep state between runs through files, environment variables, builtins or module globals.
 - Formatting just has to match the sample outputs token-for-token (whitespace is ignored).
 

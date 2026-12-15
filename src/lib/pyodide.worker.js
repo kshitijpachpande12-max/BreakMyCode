@@ -1,5 +1,7 @@
 // Pyodide runs inside this module worker. The main thread kills the whole
 // worker on timeout, so nothing here needs to interrupt Python itself.
+import { blockedCodeReason } from '../../shared/schema.js';
+
 const PYODIDE_VERSION = '0.29.5';
 const PYODIDE_BASE = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 
@@ -176,36 +178,52 @@ function cleanError(error) {
   return message.length > 4000 ? `${message.slice(0, 4000)}...` : message;
 }
 
-self.onmessage = async (event) => {
-  const { id, type } = event.data || {};
-  if (!id) return;
+/** Check code before Pyodide loads and before anything is executed. */
+export function blockedCodeInMessage(data) {
+  const type = data?.type;
+  if (type !== 'run' && type !== 'generate') return '';
+  const code = type === 'run' ? data.code : data.generatorCode;
+  return blockedCodeReason(typeof code === 'string' ? code : '');
+}
 
-  try {
-    await ensurePyodide();
+if (typeof self !== 'undefined') {
+  self.onmessage = async (event) => {
+    const { id, type } = event.data || {};
+    if (!id) return;
 
-    if (type === 'init') {
-      self.postMessage({ id, ok: true, result: null });
+    const blocked = blockedCodeInMessage(event.data);
+    if (blocked) {
+      self.postMessage({ id, ok: false, error: blocked });
       return;
     }
 
-    if (type === 'run') {
-      const raw = runCase(String(event.data.code ?? ''), String(event.data.input ?? ''));
-      self.postMessage({ id, ok: true, result: JSON.parse(raw) });
-      return;
-    }
+    try {
+      await ensurePyodide();
 
-    if (type === 'generate') {
-      const input = generate(
-        String(event.data.generatorCode ?? ''),
-        Number(event.data.seed),
-        Number(event.data.size),
-      );
-      self.postMessage({ id, ok: true, result: { input } });
-      return;
-    }
+      if (type === 'init') {
+        self.postMessage({ id, ok: true, result: null });
+        return;
+      }
 
-    throw new Error(`Unknown worker request type: ${type}`);
-  } catch (error) {
-    self.postMessage({ id, ok: false, error: cleanError(error) });
-  }
-};
+      if (type === 'run') {
+        const raw = runCase(String(event.data.code ?? ''), String(event.data.input ?? ''));
+        self.postMessage({ id, ok: true, result: JSON.parse(raw) });
+        return;
+      }
+
+      if (type === 'generate') {
+        const input = generate(
+          String(event.data.generatorCode ?? ''),
+          Number(event.data.seed),
+          Number(event.data.size),
+        );
+        self.postMessage({ id, ok: true, result: { input } });
+        return;
+      }
+
+      throw new Error(`Unknown worker request type: ${type}`);
+    } catch (error) {
+      self.postMessage({ id, ok: false, error: cleanError(error) });
+    }
+  };
+}

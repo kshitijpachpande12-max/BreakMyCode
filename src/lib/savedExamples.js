@@ -11,10 +11,9 @@ export const SAVED_EXAMPLES = [
     problem:
       'The first line contains two integers n and k (1 <= n <= 100000, -100000 <= k <= 100000). The second line contains n integers a_i (-1000 <= a_i <= 1000). Print how many contiguous subarrays have sum exactly k. Duplicates and negative values are allowed, and k may be zero.',
     solution: py(
-      'import sys',
-      'data = list(map(int, sys.stdin.read().split()))',
-      'n, k = data[0], data[1]',
-      'a = data[2:2 + n]',
+      'header = list(map(int, input().split()))',
+      'n, k = header[0], header[1]',
+      'a = list(map(int, input().split()))',
       'prefix = 0',
       'seen = {0: 1}',
       'answer = 0',
@@ -30,11 +29,10 @@ export const SAVED_EXAMPLES = [
     ],
     analysis: {
       brute_force_python: py(
-        'import sys',
-        'data = list(map(int, sys.stdin.read().split()))',
-        'n = data[0]',
-        'k = data[1]',
-        'a = data[2:2 + n]',
+        'header = list(map(int, input().split()))',
+        'n = header[0]',
+        'k = header[1]',
+        'a = list(map(int, input().split()))',
         'answer = 0',
         'for i in range(n):',
         '    total = 0',
@@ -68,10 +66,8 @@ export const SAVED_EXAMPLES = [
     problem:
       'The first line contains an integer n (1 <= n <= 100000). The second line contains n integers a_i (-10^9 <= a_i <= 10^9). Print the number of pairs (i, j) with i < j and a_i > a_j. Equal values do not count.',
     solution: py(
-      'import sys',
-      'data = list(map(int, sys.stdin.read().split()))',
-      'n = data[0]',
-      'a = data[1:1 + n]',
+      'n = int(input())',
+      'a = list(map(int, input().split()))',
       'answer = 0',
       'for i in range(n):',
       '    for j in range(i + 1, n):',
@@ -85,10 +81,8 @@ export const SAVED_EXAMPLES = [
     ],
     analysis: {
       brute_force_python: py(
-        'import sys',
-        'data = list(map(int, sys.stdin.read().split()))',
-        'n = data[0]',
-        'a = data[1:1 + n]',
+        'n = int(input())',
+        'a = list(map(int, input().split()))',
         'answer = 0',
         'for i in range(n):',
         '    for j in range(i + 1, n):',

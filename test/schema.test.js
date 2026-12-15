@@ -9,7 +9,7 @@ import {
 } from '../shared/schema.js';
 
 const VALID = {
-  brute_force_python: 'import sys\nprint(len(sys.stdin.read().split()))\n',
+  brute_force_python: 'parts = input().split()\nprint(len(parts))\n',
   generator_python: 'def gen(seed, size):\n    return "a " * size + "\\n"\n',
 };
 
@@ -74,11 +74,11 @@ test('validateAnalysis rejects file, OS and network access in generated code', (
   }
 });
 
-test('validateAnalysis allows normal stdlib imports', () => {
+test('validateAnalysis allows normal stdlib imports without sys', () => {
   const result = validateAnalysis({
     ...VALID,
     brute_force_python:
-      'import sys, math, itertools, collections, heapq, bisect, random, re\nprint(1)\n',
+      'import math, itertools, collections, heapq, bisect, random, re\nprint(1)\n',
   });
   assert.equal(result.ok, true);
 });

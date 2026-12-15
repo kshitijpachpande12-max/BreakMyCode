@@ -21,30 +21,27 @@ function looksFenced(code) {
   return /^\s*```/.test(code);
 }
 
-const FORBIDDEN_GENERATED_CODE = [
-  {
-    pattern:
-      /\b(?:import|from)\s+(?:os|pathlib|shutil|subprocess|socket|requests|urllib|http|ftplib|pickle|ctypes|tempfile)\b/,
-    reason: 'file, OS or network access',
-  },
-  { pattern: /\bopen\s*\(/, reason: 'file access' },
-  {
-    pattern: /\b(?:eval|exec|compile|__import__)\s*\(/,
-    reason: 'dynamic code execution',
-  },
-  {
-    pattern: /\bpyodide\b|\bimport\s+js\b|\bfrom\s+js\s+import\b/,
-    reason: 'Pyodide/JavaScript access',
-  },
-  {
-    pattern: /\b(?:import|from)\s+builtins\b/,
-    reason: 'access to global interpreter state',
-  },
+/** Shared blocklist for student, brute-force and generator Python code. */
+export const CODE_BLOCKLIST = [
+  { pattern: /\bimport\s+js\b/i, token: 'import js' },
+  { pattern: /\bfrom\s+js\b/i, token: 'from js' },
+  { pattern: /\bpyodide\b/i, token: 'pyodide' },
+  { pattern: /\bos\b/i, token: 'os' },
+  { pattern: /\bsys\b/i, token: 'sys' },
+  { pattern: /\bsubprocess\b/i, token: 'subprocess' },
+  { pattern: /\bsocket\b/i, token: 'socket' },
+  { pattern: /\bimportlib\b/i, token: 'importlib' },
+  { pattern: /__import__/i, token: '__import__' },
+  { pattern: /\bopen\s*\(/i, token: 'open(' },
+  { pattern: /\b(?:eval|exec|compile)\s*\(/i, token: 'eval/exec/compile' },
+  { pattern: /\b(?:import|from)\s+builtins\b/i, token: 'import builtins' },
 ];
 
-function forbiddenReason(code) {
-  for (const rule of FORBIDDEN_GENERATED_CODE) {
-    if (rule.pattern.test(code)) return rule.reason;
+/** Return a UI-ready reason when code contains a blocked token. */
+export function blockedCodeReason(code) {
+  if (typeof code !== 'string') return '';
+  for (const rule of CODE_BLOCKLIST) {
+    if (rule.pattern.test(code)) return `${rule.token} is not allowed in this tool.`;
   }
   return '';
 }
@@ -107,17 +104,13 @@ export function validateAnalysis(value) {
   }
 
   if (typeof brute === 'string' && brute.trim() && !looksFenced(brute)) {
-    const reason = forbiddenReason(brute);
-    if (reason) {
-      errors.push(`brute_force_python uses ${reason}, which is not allowed in generated code.`);
-    }
+    const reason = blockedCodeReason(brute);
+    if (reason) errors.push(`brute_force_python: ${reason}`);
   }
 
   if (typeof generator === 'string' && generator.trim() && !looksFenced(generator)) {
-    const reason = forbiddenReason(generator);
-    if (reason) {
-      errors.push(`generator_python uses ${reason}, which is not allowed in generated code.`);
-    }
+    const reason = blockedCodeReason(generator);
+    if (reason) errors.push(`generator_python: ${reason}`);
   }
 
   if (errors.length) return { ok: false, errors };

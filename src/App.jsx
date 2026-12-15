@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { blockedCodeReason } from '../shared/schema.js';
 import DevHarness from './dev/DevHarness.jsx';
 import InputPane from './components/InputPane.jsx';
 import ResultsPane from './components/ResultsPane.jsx';
@@ -45,6 +46,9 @@ const IDLE_HINTS = {
 function validateForm({ problem, solution, samples }) {
   if (!problem.trim()) return 'Paste the problem statement first.';
   if (!solution.trim()) return 'Paste your Python solution first.';
+
+  const blocked = blockedCodeReason(solution);
+  if (blocked) return blocked;
 
   const active = samples.filter((sample) => sample.input.trim() || sample.output.trim());
   if (!active.length) return 'Add at least one sample test with an expected output.';
