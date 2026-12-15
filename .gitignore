@@ -12,3 +12,7 @@ coverage/
 
 .DS_Store
 *.log
+
+# Local demo/build artifacts
+api.zip
+demo/video-temp/

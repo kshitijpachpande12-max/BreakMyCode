@@ -108,6 +108,10 @@ Result: **8 of 8 buggy fixtures were found** and **4 of 4 correct fixtures compl
 - LLM calls can be slow, rate-limited, or unavailable. The UI handles busy and timeout responses with manual retry; unavailable service shows a clear message, and built-in examples work without the API.
 - The Node evaluation uses CPython, not Pyodide. It exercises the same analysis loop and saved references, but the browser runtime has its own worker and timeout behaviour.
 
+## Demo assets
+
+Devpost-ready media is in [`demo/`](demo/README.md): a 42-second MP4 showing the real app flow, plus seven full-page screenshots of the initial sheet, saved example, failing case, three hints, and correct example. The saved examples in the video need no API key.
+
 ## Tests
 
 Run all tests and a production build:
