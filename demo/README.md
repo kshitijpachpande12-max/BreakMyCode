@@ -4,7 +4,7 @@ These files were captured from the running app and are ready for Devpost's **Pro
 
 ## Video
 
-- `breakmycode-demo.mp4` — 42 seconds, 1280 × 720, H.264, no audio.
+- `breakmycode-demo.mp4` — 41 seconds, 1280 × 720, H.264, no audio.
 - Shows the real browser flow: initial answer sheet → load **Subarray sum · bug** → **Check my code** → smallest failing input → reveal all three hints → load **Inversions · correct** → no failing case after 200 generated cases.
 - Captions are burned in, so the video is understandable without sound.
 
