@@ -110,7 +110,7 @@ Result: **8 of 8 buggy fixtures were found** and **4 of 4 correct fixtures compl
 
 ## Demo assets
 
-Devpost-ready media is in [`demo/`](demo/README.md): a 41-second MP4 showing the real app flow, plus seven full-page screenshots of the initial sheet, saved example, failing case, three hints, and correct example. The saved examples in the video need no API key.
+Devpost-ready media is in [`demo/`](demo/README.md): a 44-second, 60 fps MP4 with crossfades showing the real app flow, plus seven full-page screenshots of the initial sheet, saved example, failing case, three hints, and correct example. The saved examples in the video need no API key.
 
 ## Tests
 

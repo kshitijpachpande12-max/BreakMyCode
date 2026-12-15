@@ -95,19 +95,21 @@ function TokenOutput({ title, tokens, otherTokens, emptyLabel }) {
 function CircledInput({ input }) {
   return (
     <div className="circled-input">
-      <pre>{input || '(empty input)'}</pre>
-      <svg
-        className="pen-circle"
-        viewBox="0 0 320 90"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        <path
-          d="M160 8 C232 5 302 14 308 42 C314 70 238 82 156 81 C68 80 13 65 16 39 C19 17 82 10 160 8"
-          pathLength="100"
-        />
-      </svg>
-      <span className="pen-note">fails here</span>
+      <span className="circle-target">
+        <pre>{input || '(empty input)'}</pre>
+        <svg
+          className="pen-circle"
+          viewBox="0 0 320 90"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M160 8 C232 5 302 14 308 42 C314 70 238 82 156 81 C68 80 13 65 16 39 C19 17 82 10 160 8"
+            pathLength="100"
+          />
+        </svg>
+        <span className="pen-note">fails here</span>
+      </span>
     </div>
   );
 }

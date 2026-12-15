@@ -351,24 +351,19 @@ textarea.code-area {
   outline-offset: -2px;
 }
 
-.pen-underline {
+.pen-underline-text {
   position: absolute;
-  left: calc(var(--gutter) + 8px);
-  width: calc(100% - var(--gutter) - 20px);
-  height: 8px;
-  overflow: visible;
+  display: block;
+  white-space: pre;
+  color: transparent;
+  font-family: var(--code-font);
+  font-size: 0.82rem;
+  line-height: 24px;
   pointer-events: none;
-}
-
-.pen-underline path {
-  fill: none;
-  stroke: var(--red);
-  stroke-width: 3;
-  stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  animation: pen-draw 520ms ease-out forwards;
+  text-decoration: underline wavy var(--red);
+  text-decoration-thickness: 2px;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
 }
 
 @keyframes pen-draw {
@@ -540,13 +535,22 @@ textarea.code-area {
 
 .circled-input {
   position: relative;
-  padding: 0.5rem 0.7rem 1rem;
+  padding: 0.5rem 0.7rem 1.1rem;
   margin: 0.5rem 0 0.9rem;
   border: 1px solid var(--grid);
   background: var(--paper);
 }
 
+.circle-target {
+  position: relative;
+  display: inline-block;
+  min-width: 8.5rem;
+  max-width: 100%;
+  vertical-align: top;
+}
+
 .circled-input pre {
+  display: block;
   margin: 0;
   padding: 0.35rem 0.25rem;
   border: 0;
@@ -558,10 +562,10 @@ textarea.code-area {
 
 .pen-circle {
   position: absolute;
-  left: 2%;
-  top: 3%;
-  width: 96%;
-  height: 88%;
+  left: -10px;
+  top: -4px;
+  width: calc(100% + 20px);
+  height: calc(100% + 10px);
   overflow: visible;
   pointer-events: none;
 }
@@ -579,13 +583,13 @@ textarea.code-area {
 
 .pen-note {
   position: absolute;
-  right: 0.4rem;
-  bottom: -0.5rem;
+  right: -0.3rem;
+  bottom: -1.05rem;
   padding: 0 0.3rem;
   background: var(--paper);
   color: var(--red);
   font-family: var(--note-font);
-  font-size: 1.55rem;
+  font-size: 1.35rem;
   font-weight: 700;
   transform: rotate(-4deg);
   opacity: 0;
@@ -771,8 +775,7 @@ textarea.code-area {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pen-circle path,
-  .pen-underline path {
+  .pen-circle path {
     animation: none;
     stroke-dashoffset: 0;
   }
