@@ -1,6 +1,7 @@
 import { validateAnalysis, validateHints } from '../../shared/schema.js';
 
 export const AI_BUSY_MESSAGE = 'AI is busy, retry in a minute.';
+export const AI_TIMEOUT_MESSAGE = 'The AI took too long to respond. Please retry.';
 
 async function postJson(path, payload, signal) {
   const response = await fetch(path, {
@@ -20,6 +21,12 @@ async function postJson(path, payload, signal) {
   if (response.status === 429) {
     const error = new Error(AI_BUSY_MESSAGE);
     error.status = 429;
+    throw error;
+  }
+
+  if (response.status === 504) {
+    const error = new Error(AI_TIMEOUT_MESSAGE);
+    error.status = 504;
     throw error;
   }
 

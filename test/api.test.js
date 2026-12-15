@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AI_BUSY_MESSAGE, requestAnalysis } from '../src/lib/api.js';
+import { AI_BUSY_MESSAGE, AI_TIMEOUT_MESSAGE, requestAnalysis } from '../src/lib/api.js';
 
 function mockFetch(response) {
   const calls = [];
@@ -55,7 +55,32 @@ test('504 is not retried automatically either', async () => {
           samples: [{ input: '1\n', output: '1\n' }],
           solution: 'print(input())',
         }),
-      /took too long/,
+      (error) => error.status === 504 && error.message === AI_TIMEOUT_MESSAGE,
+    );
+    assert.equal(mock.calls.length, 1);
+  } finally {
+    mock.restore();
+  }
+});
+
+test('a 504 gateway timeout without JSON still shows the timeout message', async () => {
+  const mock = mockFetch({
+    status: 504,
+    ok: false,
+    json: async () => {
+      throw new Error('no body');
+    },
+  });
+
+  try {
+    await assert.rejects(
+      () =>
+        requestAnalysis({
+          problem: 'Read x and print x.',
+          samples: [{ input: '1\n', output: '1\n' }],
+          solution: 'print(input())',
+        }),
+      (error) => error.status === 504 && error.message === AI_TIMEOUT_MESSAGE,
     );
     assert.equal(mock.calls.length, 1);
   } finally {

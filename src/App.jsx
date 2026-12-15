@@ -4,7 +4,7 @@ import DevHarness from './dev/DevHarness.jsx';
 import InputPane from './components/InputPane.jsx';
 import ResultsPane from './components/ResultsPane.jsx';
 import { PyRunner } from './lib/runner.js';
-import { AI_BUSY_MESSAGE, requestHints } from './lib/api.js';
+import { AI_BUSY_MESSAGE, AI_TIMEOUT_MESSAGE, requestHints } from './lib/api.js';
 import { SAVED_EXAMPLES } from './lib/savedExamples.js';
 import {
   describeContradictions,
@@ -23,6 +23,24 @@ function suspectLineFromHints(hintState) {
 
 function isBusyError(error) {
   return error?.status === 429 || error?.message === AI_BUSY_MESSAGE;
+}
+
+function isTimeoutError(error) {
+  return (
+    error?.status === 504 ||
+    error?.message === AI_TIMEOUT_MESSAGE ||
+    /took too long/i.test(error?.message || '')
+  );
+}
+
+function retryableRequestError(error) {
+  return isBusyError(error) || isTimeoutError(error);
+}
+
+function requestErrorMessage(error, fallback) {
+  if (isBusyError(error)) return AI_BUSY_MESSAGE;
+  if (isTimeoutError(error)) return AI_TIMEOUT_MESSAGE;
+  return error?.message || fallback;
 }
 
 const IDLE_RUN = {
@@ -209,14 +227,13 @@ export default function App() {
       });
     } catch (error) {
       if (cancelledRef.current || error?.name === 'AbortError') return;
-      const busy = isBusyError(error);
       setRunState({
         status: 'error',
         message: '',
         progress: null,
         outcome: null,
-        error: busy ? AI_BUSY_MESSAGE : error?.message || 'Something went wrong.',
-        retryable: busy,
+        error: requestErrorMessage(error, 'Something went wrong.'),
+        retryable: retryableRequestError(error),
       });
     } finally {
       runningRef.current = false;
@@ -282,13 +299,12 @@ export default function App() {
       });
     } catch (error) {
       if (controller.signal.aborted || error?.name === 'AbortError') return;
-      const busy = isBusyError(error);
       setHintState({
         status: 'error',
         hints: null,
         revealed: 0,
-        error: busy ? AI_BUSY_MESSAGE : error?.message || 'Could not load hints.',
-        retryable: busy,
+        error: requestErrorMessage(error, 'Could not load hints.'),
+        retryable: retryableRequestError(error),
         analysisSource: 'AI-generated',
       });
     } finally {
