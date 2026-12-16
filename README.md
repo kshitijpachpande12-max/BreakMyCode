@@ -2,6 +2,11 @@
 
 BreakMyCode finds a small input where a student's Python solution gives the wrong answer. It shows the smallest failing input it can find, the expected and actual output, then offers three progressive hints. It never gives corrected code and never says the solution is correct.
 
+**Live demo:** https://break-my-code.vercel.app/
+
+**Demo video:** [breakmycode-demo.mp4](demo/breakmycode-demo.mp4)  
+**Screenshots:** [failing case](demo/screenshots/03-failure.png) · [three hints](demo/screenshots/06-hint-3.png) · [correct example](demo/screenshots/07-correct-example.png) · [all screenshots](demo/README.md)
+
 ## Who it's for
 
 - **Students learning programming and competitive programming** who pass the samples but want to know *why* their solution breaks on hidden cases.
@@ -13,6 +18,16 @@ BreakMyCode finds a small input where a student's Python solution gives the wron
 - You learn by finding and fixing your own bug, not by pasting someone else's corrected code.
 - It works in the browser: paste a problem, run the search, reveal hints one at a time.
 - It is free to run: the three saved examples need no API key, and there is no login or database.
+
+## Try it in 60 seconds
+
+1. Open the [live demo](https://break-my-code.vercel.app/).
+2. Click the **Subarray sum · bug** saved example.
+3. Click **Check my code**.
+4. Reveal the 3 hints one by one.
+5. Load the **Inversions · correct** example and see 200 cases pass with no failure.
+
+Pasted problems use the AI service, which may be slow or rate-limited on the free tier. The three saved examples still work without it.
 
 ## Problem
 
@@ -59,6 +74,10 @@ Pasted problems need a working AI service. If it is unavailable, the UI says so 
 - OpenAI-compatible Chat Completions API (configurable for Gemini or other providers)
 - Node's built-in test runner (`node --test`)
 
+## Deployment
+
+BreakMyCode is deployed on Vercel: the React/Vite frontend is served as a static site and `/api/analyze` runs as a Vercel serverless function with a 60-second limit (`vercel.json`). The LLM API key is stored only in server environment variables (`LLM_API_KEY` / `LLM_MODEL` / optional `LLM_BASE_URL`); nothing prefixed with `VITE_` is used for secrets. The [live demo](https://break-my-code.vercel.app/) uses the same setup.
+
 ## Setup
 
 ```bash
@@ -103,7 +122,7 @@ Result: **8 of 8 buggy fixtures were found** and **4 of 4 correct fixtures compl
 ## Limitations
 
 - The brute force is AI-generated and can be wrong. Passing the sample tests only makes it a plausible reference for generated cases. A failing case is evidence of disagreement, not proof that the student is wrong, and passing all cases is not proof that the student is correct.
-- The code blocklist is basic, not a full sandbox. It rejects `import js`, `from js`, `pyodide`, `os`, `sys`, `subprocess`, `socket`, `importlib`, `__import__`, and `open(` before execution, but it is not a security boundary. The Pyodide worker, per-run state reset, 2-second timeout, and 100 KB output cap are the practical containment measures. Do not treat this as safe for hostile production input without stronger isolation.
+- The code blocklist is basic, not a full sandbox. It ignores comments and string literals, blocks dangerous imports/attribute use (`import js`, `from js`, `pyodide`, `os`/`sys`/`subprocess`/`socket`/`importlib` imports and attribute access, `__import__`, `open(`, `eval`/`exec`/bare `compile(`) before execution, but it is still not a security boundary. The Pyodide worker, per-run state reset, 2-second timeout, and 100 KB output cap are the practical containment measures. Do not treat this as safe for hostile production input without stronger isolation.
 - The per-IP rate limit is an in-memory, best-effort burst guard. Serverless instances are short-lived and independent, so it is not a global or distributed quota.
 - LLM calls can be slow, rate-limited, or unavailable. The UI handles busy and timeout responses with manual retry; unavailable service shows a clear message, and built-in examples work without the API.
 - The Node evaluation uses CPython, not Pyodide. It exercises the same analysis loop and saved references, but the browser runtime has its own worker and timeout behaviour.
@@ -111,6 +130,11 @@ Result: **8 of 8 buggy fixtures were found** and **4 of 4 correct fixtures compl
 ## Demo assets
 
 Devpost-ready media is in [`demo/`](demo/README.md): a 44-second, 60 fps MP4 with crossfades showing the real app flow, plus seven full-page screenshots of the initial sheet, saved example, failing case, three hints, and correct example. The saved examples in the video need no API key.
+
+- [Watch the demo video](demo/breakmycode-demo.mp4)
+- [Failing case screenshot](demo/screenshots/03-failure.png)
+- [All three hints screenshot](demo/screenshots/06-hint-3.png)
+- [Correct example screenshot](demo/screenshots/07-correct-example.png)
 
 ## Tests
 
@@ -121,7 +145,7 @@ npm test
 npm run build
 ```
 
-The tests cover output comparison, sample verification, the generated-case loop, code blocklisting, hint validation and fallback, API 429/504/unavailable handling, the rate limiter, saved examples, the Vercel duration config, and the fixture evaluation. The evaluation fixtures skip themselves if Python 3 is not installed.
+The tests cover output comparison, sample verification, the generated-case loop, code blocklisting, hint validation and fallback, API 429/504/unavailable handling, the rate limiter, saved examples, the Vercel duration config, validator false positives, and the fixture evaluation (69 tests). The evaluation fixtures skip themselves if Python 3 is not installed.
 
 ## Roadmap
 
