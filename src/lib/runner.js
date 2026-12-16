@@ -1,5 +1,3 @@
-const WORKER_URL = new URL('./pyodide.worker.js', import.meta.url);
-
 export class RunnerTimeoutError extends Error {
   constructor(timeoutMs) {
     super(
@@ -75,7 +73,7 @@ export class PyRunner {
   }
 
   _spawn() {
-    const worker = new Worker(WORKER_URL, { type: 'module' });
+    const worker = new Worker(new URL('./pyodide.worker.js', import.meta.url), { type: 'module' });
     this._worker = worker;
     this._ready = false;
 
