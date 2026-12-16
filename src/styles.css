@@ -337,13 +337,16 @@ textarea.code-area {
 }
 
 .code-area {
-  height: 312px;
+  min-height: 312px;
+  height: auto;
   border: 0;
   padding: 10px 12px;
   line-height: 24px;
   background: transparent;
   overflow-x: auto;
+  overflow-y: hidden;
   white-space: pre;
+  resize: none;
 }
 
 .code-area:focus {

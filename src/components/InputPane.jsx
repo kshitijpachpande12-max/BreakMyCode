@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { underlineTarget } from '../lib/underline.js';
 
 const MAX_SAMPLES = 3;
@@ -8,12 +8,20 @@ const CODE_LEFT_PADDING = 12;
 
 function CodeEditor({ value, onChange, disabled, suspectLine }) {
   const gutterRef = useRef(null);
+  const textareaRef = useRef(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [scrollLeft, setScrollLeft] = useState(0);
   const lines = value.split('\n');
   const lineCount = lines.length;
   const target = underlineTarget(lines, suspectLine);
   const underlinedText = target ? target.text.replace(/\s+$/, '') : '';
+
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    textarea.style.height = 'auto';
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  }, [value]);
 
   function handleScroll(event) {
     const top = event.currentTarget.scrollTop;
@@ -30,6 +38,7 @@ function CodeEditor({ value, onChange, disabled, suspectLine }) {
         ))}
       </div>
       <textarea
+        ref={textareaRef}
         className="code-area"
         rows={12}
         maxLength={20000}
