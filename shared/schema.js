@@ -21,27 +21,105 @@ function looksFenced(code) {
   return /^\s*```/.test(code);
 }
 
+function stripCommentsAndStrings(code) {
+  let out = '';
+  let quote = null;
+  let i = 0;
+
+  while (i < code.length) {
+    const char = code[i];
+    const next = code[i + 1];
+    const nextTwo = code.slice(i, i + 3);
+
+    if (quote) {
+      if (char === '\\') {
+        out += '  ';
+        i += 2;
+        continue;
+      }
+      if (quote.length === 3) {
+        if (code.slice(i, i + 3) === quote) {
+          out += '   ';
+          i += 3;
+          quote = null;
+        } else {
+          out += char === '\n' ? '\n' : ' ';
+          i += 1;
+        }
+        continue;
+      }
+      if (char === quote) {
+        out += ' ';
+        i += 1;
+        quote = null;
+        continue;
+      }
+      if (char === '\n') {
+        out += '\n';
+        i += 1;
+        quote = null;
+        continue;
+      }
+      out += ' ';
+      i += 1;
+      continue;
+    }
+
+    if (char === '#') {
+      while (i < code.length && code[i] !== '\n') {
+        out += ' ';
+        i += 1;
+      }
+      continue;
+    }
+
+    if (char === '"' || char === "'") {
+      if (nextTwo === char.repeat(3)) {
+        quote = nextTwo;
+        out += '   ';
+        i += 3;
+      } else {
+        quote = char;
+        out += ' ';
+        i += 1;
+      }
+      continue;
+    }
+
+    out += char;
+    i += 1;
+  }
+
+  return out;
+}
+
 /** Shared blocklist for student, brute-force and generator Python code. */
 export const CODE_BLOCKLIST = [
   { pattern: /\bimport\s+js\b/i, token: 'import js' },
   { pattern: /\bfrom\s+js\b/i, token: 'from js' },
   { pattern: /\bpyodide\b/i, token: 'pyodide' },
-  { pattern: /\bos\b/i, token: 'os' },
-  { pattern: /\bsys\b/i, token: 'sys' },
-  { pattern: /\bsubprocess\b/i, token: 'subprocess' },
-  { pattern: /\bsocket\b/i, token: 'socket' },
-  { pattern: /\bimportlib\b/i, token: 'importlib' },
+  { pattern: /\b(?:import|from)\s+os\b/i, token: 'os import' },
+  { pattern: /\b(?:import|from)\s+sys\b/i, token: 'sys import' },
+  { pattern: /\b(?:import|from)\s+subprocess\b/i, token: 'subprocess import' },
+  { pattern: /\b(?:import|from)\s+socket\b/i, token: 'socket import' },
+  { pattern: /\b(?:import|from)\s+importlib\b/i, token: 'importlib import' },
+  { pattern: /\bos\s*\./i, token: 'os.' },
+  { pattern: /\bsys\s*\./i, token: 'sys.' },
+  { pattern: /\bsubprocess\s*\./i, token: 'subprocess.' },
+  { pattern: /\bsocket\s*\./i, token: 'socket.' },
+  { pattern: /\bimportlib\s*\./i, token: 'importlib.' },
   { pattern: /__import__/i, token: '__import__' },
   { pattern: /\bopen\s*\(/i, token: 'open(' },
-  { pattern: /\b(?:eval|exec|compile)\s*\(/i, token: 'eval/exec/compile' },
+  { pattern: /(?<!\.)\b(?:eval|exec|compile)\s*\(/i, token: 'eval/exec/compile' },
   { pattern: /\b(?:import|from)\s+builtins\b/i, token: 'import builtins' },
 ];
 
 /** Return a UI-ready reason when code contains a blocked token. */
 export function blockedCodeReason(code) {
   if (typeof code !== 'string') return '';
+  const scanned = stripCommentsAndStrings(code);
   for (const rule of CODE_BLOCKLIST) {
-    if (rule.pattern.test(code)) return `${rule.token} is not allowed in this tool.`;
+    if (rule.pattern.test(scanned)) return `${rule.token} is not allowed in this tool.`;
   }
   return '';
 }
@@ -136,8 +214,9 @@ export function parseAnalysis(text) {
 
 export const HINT_FIELDS = ['special_input', 'flawed_idea', 'line_to_look_at'];
 
-export const HINT_CODE_LINE = /^\s*(?:def|return|for|while|if)\b/im;
-export const HINT_ASSIGNMENT = /=/;
+export const HINT_CODE_LINE = /^\s*(?:def\b|return\b|for\b[^:\n]{0,120}\bin\b[^:\n]{0,120}:|while\b[^:\n]{0,120}:|if\b[^:\n]{0,120}:)/m;
+export const HINT_ASSIGNMENT =
+  /(^|[\s(,;])([A-Za-z_][A-Za-z0-9_.\[\]]*)\s*=(?!=)\s*[^=\s]/m;
 
 export function validateHints(value) {
   if (!isPlainObject(value)) {

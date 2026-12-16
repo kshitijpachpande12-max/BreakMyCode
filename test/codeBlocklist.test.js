@@ -7,13 +7,17 @@ const BLOCKED_SAMPLES = [
   ['import js\n', 'import js'],
   ['from js import Something\n', 'from js'],
   ['value = pyodide.globals.get("x")\n', 'pyodide'],
-  ['import os\n', 'os'],
-  ['import sys\n', 'sys'],
-  ['import subprocess\n', 'subprocess'],
-  ['import socket\n', 'socket'],
-  ['import importlib\n', 'importlib'],
+  ['import os\n', 'os import'],
+  ['import sys\n', 'sys import'],
+  ['from os import path\n', 'os import'],
+  ['os.system("x")\n', 'os.'],
+  ['import subprocess\n', 'subprocess import'],
+  ['import socket\n', 'socket import'],
+  ['import importlib\n', 'importlib import'],
   ['x = __import__("math")\n', '__import__'],
   ['f = open("/tmp/x")\n', 'open('],
+  ['eval("1")\n', 'eval/exec/compile'],
+  ['exec("1")\n', 'eval/exec/compile'],
 ];
 
 test('every listed token is rejected with a clear UI message', () => {
@@ -27,6 +31,10 @@ test('every listed token is rejected with a clear UI message', () => {
 test('word boundaries avoid false positives in ordinary code', () => {
   assert.equal(blockedCodeReason('cost = 3\npost = cost + 1\nprint(post)\n'), '');
   assert.equal(blockedCodeReason('def gen(seed, size):\n    return str(seed + size)\n'), '');
+  assert.equal(blockedCodeReason('print("OS")\n'), '');
+  assert.equal(blockedCodeReason('# check sys edge\nprint(1)\n'), '');
+  assert.equal(blockedCodeReason('def solve(os):\n    return os\n'), '');
+  assert.equal(blockedCodeReason('import re\nre.compile("a")\n'), '');
 });
 
 test('the worker guards both run and generate messages', () => {
